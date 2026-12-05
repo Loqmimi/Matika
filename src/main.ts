@@ -1,5 +1,7 @@
 import './styles/base.css'
 import './styles/app.css'
+import { createSession, answerQuestion, nextQuestion, type Session } from './game/session'
+import { drawBattleScene } from './ui/battleScene'
 
 const app = document.querySelector<HTMLDivElement>('#app')
 
@@ -7,15 +9,237 @@ if (!app) {
   throw new Error('Élément racine #app introuvable.')
 }
 
-app.innerHTML = `
-  <main class="landing">
-    <section class="intro-card" aria-labelledby="app-title">
-      <p class="eyebrow">Une aventure pour réviser</p>
-      <h1 id="app-title">Matika</h1>
-      <p class="intro-copy">
-        Les tables de multiplication bientôt dans l’arène.
-      </p>
-      <span class="status-badge">Projet en préparation</span>
-    </section>
-  </main>
-`
+const ROUND_SECONDS = 9
+let session: Session | undefined
+let timerId: number | undefined
+let nextRoundId: number | undefined
+let soundEnabled = false
+let audioContext: AudioContext | undefined
+
+function stopTimers() {
+  window.clearInterval(timerId)
+  window.clearTimeout(nextRoundId)
+}
+
+function renderSetup() {
+  stopTimers()
+  session = undefined
+  app!.innerHTML = `
+    <main class="setup-screen">
+      <header class="brand"><span class="brand-mark" aria-hidden="true">M</span><span>MATIKA</span></header>
+      <section class="setup-card" aria-labelledby="setup-title">
+        <p class="eyebrow">Prêt·e pour l’aventure ?</p>
+        <h1 id="setup-title">Les tables<br>à l’épreuve !</h1>
+        <p class="setup-copy">Choisis les tables à réviser, puis aide l’héroïne à vaincre le golem.</p>
+        <fieldset class="table-picker">
+          <legend>Choisis tes tables</legend>
+          <div class="table-grid">
+            ${Array.from({ length: 11 }, (_, i) => i + 2).map((table) => `
+              <label class="table-choice">
+                <input type="checkbox" name="table" value="${table}" ${table <= 5 ? 'checked' : ''}>
+                <span>${table}</span>
+              </label>
+            `).join('')}
+          </div>
+        </fieldset>
+        <label class="timer-choice">
+          <input id="timed-mode" type="checkbox" checked>
+          <span class="toggle-indicator" aria-hidden="true"></span>
+          <span><strong>Défi chrono</strong><small>9 secondes par question</small></span>
+        </label>
+        <button class="primary-button" id="start-game" type="button">Commencer le combat <span aria-hidden="true">›</span></button>
+        <p class="best-score" id="best-score"></p>
+      </section>
+    </main>
+  `
+
+  const bestScore = Number(localStorage.getItem('matika-best-score') ?? 0)
+  const bestScoreElement = document.querySelector<HTMLParagraphElement>('#best-score')
+  if (bestScoreElement && bestScore > 0) {
+    bestScoreElement.textContent = `Meilleur score : ${bestScore} points`
+  }
+
+  document.querySelector<HTMLButtonElement>('#start-game')?.addEventListener('click', () => {
+    const tables = Array.from(document.querySelectorAll<HTMLInputElement>('input[name="table"]:checked'))
+      .map((input) => Number(input.value))
+    if (tables.length === 0) {
+      document.querySelector<HTMLFieldSetElement>('.table-picker')?.classList.add('has-error')
+      return
+    }
+    const timed = document.querySelector<HTMLInputElement>('#timed-mode')?.checked ?? true
+    session = createSession(tables, timed)
+    renderBattle()
+  })
+}
+
+function renderBattle() {
+  if (!session) return
+  stopTimers()
+  const isEnd = session.status !== 'playing'
+  app!.innerHTML = `
+    <main class="game-screen">
+      <header class="game-header">
+        <button class="icon-button" id="leave-game" type="button" aria-label="Quitter le combat">←</button>
+        <div class="brand"><span class="brand-mark" aria-hidden="true">M</span><span>MATIKA</span></div>
+        <div class="score-pill" aria-label="Score">${session.score}<span> pts</span></div>
+      </header>
+      <section class="battle-card" aria-label="Arène de combat">
+        <canvas id="battle-scene" width="560" height="240" role="img" aria-label="L’héroïne affronte un golem de pierre"></canvas>
+        <div class="combatants">
+          <div class="health-panel hero-health">
+            <div class="health-label"><span>HÉROÏNE</span><span id="hero-hp-label"></span></div>
+            <div class="health-track" role="meter" aria-label="Vie de l’héroïne" aria-valuemin="0" aria-valuemax="100"><span id="hero-hp"></span></div>
+          </div>
+          <div class="health-panel monster-health">
+            <div class="health-label"><span>GOLEM</span><span id="monster-hp-label"></span></div>
+            <div class="health-track" role="meter" aria-label="Vie du golem" aria-valuemin="0" aria-valuemax="120"><span id="monster-hp"></span></div>
+          </div>
+        </div>
+      </section>
+      <section class="quiz-card" aria-labelledby="question">
+        <div class="quiz-topline">
+          <span class="round-label" id="round-label"></span>
+          <span class="combo-label" id="combo-label"></span>
+        </div>
+        <div class="timer-track ${session.timed ? '' : 'timer-hidden'}" aria-label="Temps restant"><span id="timer-bar"></span></div>
+        <p class="question" id="question"></p>
+        <div class="answer-grid" id="answer-grid" role="group" aria-label="Choisis la bonne réponse"></div>
+        <p class="feedback" id="feedback" aria-live="polite"></p>
+      </section>
+      <button class="sound-button" id="sound-toggle" type="button" aria-pressed="${soundEnabled}">${soundEnabled ? 'Son activé' : 'Son désactivé'}</button>
+      ${isEnd ? `<div class="result-overlay" role="dialog" aria-modal="true" aria-labelledby="result-title">
+        <section class="result-card">
+          <p class="eyebrow">${session.status === 'victory' ? 'Quel talent !' : 'Courage, aventurier·ère !'}</p>
+          <h2 id="result-title">${session.status === 'victory' ? 'Victoire !' : 'Fin du combat'}</h2>
+          <p>Tu as obtenu <strong>${session.score} points</strong>.</p>
+          <button class="primary-button" id="play-again" type="button">Nouvelle partie</button>
+        </section>
+      </div>` : ''}
+    </main>
+  `
+
+  updateBattleUi()
+  drawScene()
+  bindBattleControls()
+  if (!isEnd && session.timed) startTimer()
+
+  if (isEnd) {
+    const best = Math.max(Number(localStorage.getItem('matika-best-score') ?? 0), session.score)
+    localStorage.setItem('matika-best-score', String(best))
+  }
+}
+
+function updateBattleUi() {
+  if (!session) return
+  const heroBar = document.querySelector<HTMLSpanElement>('#hero-hp')
+  const monsterBar = document.querySelector<HTMLSpanElement>('#monster-hp')
+  const heroTrack = heroBar?.parentElement
+  const monsterTrack = monsterBar?.parentElement
+  if (heroBar) heroBar.style.width = `${Math.max(0, session.heroHp)}%`
+  if (monsterBar) monsterBar.style.width = `${Math.max(0, (session.monsterHp / 120) * 100)}%`
+  heroTrack?.setAttribute('aria-valuenow', String(session.heroHp))
+  monsterTrack?.setAttribute('aria-valuenow', String(session.monsterHp))
+  document.querySelector('#hero-hp-label')!.textContent = `${session.heroHp}/100`
+  document.querySelector('#monster-hp-label')!.textContent = `${session.monsterHp}/120`
+  document.querySelector('#round-label')!.textContent = `QUESTION ${session.questionNumber}`
+  document.querySelector('#combo-label')!.textContent = session.combo > 1 ? `🔥 ${session.combo} d’affilée` : 'À toi de jouer'
+  document.querySelector('#question')!.textContent = `${session.question.left} × ${session.question.right} = ?`
+
+  const grid = document.querySelector<HTMLDivElement>('#answer-grid')!
+  grid.innerHTML = session.question.choices.map((choice, index) => `
+    <button class="answer-button" type="button" data-answer="${choice}" aria-label="Réponse ${index + 1} : ${choice}">
+      <span class="answer-key">${index + 1}</span>${choice}
+    </button>
+  `).join('')
+  grid.querySelectorAll<HTMLButtonElement>('.answer-button').forEach((button) => {
+    button.addEventListener('click', () => submitAnswer(Number(button.dataset.answer)))
+  })
+  document.querySelector('#feedback')!.textContent = ''
+}
+
+function startTimer() {
+  const startedAt = performance.now()
+  const bar = document.querySelector<HTMLSpanElement>('#timer-bar')
+  timerId = window.setInterval(() => {
+    const remaining = Math.max(0, ROUND_SECONDS * 1000 - (performance.now() - startedAt))
+    const fraction = remaining / (ROUND_SECONDS * 1000)
+    if (bar) {
+      bar.style.transform = `scaleX(${fraction})`
+      bar.classList.toggle('is-low', fraction < 0.3)
+    }
+    if (remaining <= 0) submitAnswer(null)
+  }, 50)
+}
+
+function submitAnswer(value: number | null) {
+  if (!session || session.status !== 'playing') return
+  window.clearInterval(timerId)
+  const result = answerQuestion(session, value)
+  const buttons = document.querySelectorAll<HTMLButtonElement>('.answer-button')
+  buttons.forEach((button) => {
+    button.disabled = true
+    if (Number(button.dataset.answer) === session!.question.answer) button.classList.add('is-correct')
+    if (value !== null && Number(button.dataset.answer) === value && !result.correct) button.classList.add('is-wrong')
+  })
+  const feedback = document.querySelector<HTMLParagraphElement>('#feedback')
+  if (feedback) {
+    feedback.textContent = result.correct
+      ? 'Bien joué ! L’héroïne frappe le golem !'
+      : value === null
+        ? `Temps écoulé ! La bonne réponse était ${session.question.answer}.`
+        : `Presque ! La bonne réponse était ${session.question.answer}.`
+    feedback.classList.toggle('is-good', result.correct)
+    feedback.classList.toggle('is-bad', !result.correct)
+  }
+  updateBattleUi()
+  drawScene(result.correct ? 'hero-attack' : 'monster-attack')
+  playTone(result.correct)
+
+  if (session.status !== 'playing') {
+    nextRoundId = window.setTimeout(renderBattle, 1100)
+    return
+  }
+  nextRoundId = window.setTimeout(() => {
+    if (!session) return
+    nextQuestion(session)
+    renderBattle()
+  }, 1150)
+}
+
+function drawScene(action?: 'hero-attack' | 'monster-attack') {
+  const canvas = document.querySelector<HTMLCanvasElement>('#battle-scene')
+  const context = canvas?.getContext('2d')
+  if (canvas && context) drawBattleScene(context, canvas.width, canvas.height, action)
+}
+
+function bindBattleControls() {
+  document.querySelector<HTMLButtonElement>('#leave-game')?.addEventListener('click', renderSetup)
+  document.querySelector<HTMLButtonElement>('#play-again')?.addEventListener('click', renderSetup)
+  document.querySelector<HTMLButtonElement>('#sound-toggle')?.addEventListener('click', (event) => {
+    soundEnabled = !soundEnabled
+    const button = event.currentTarget as HTMLButtonElement
+    button.textContent = soundEnabled ? 'Son activé' : 'Son désactivé'
+    button.setAttribute('aria-pressed', String(soundEnabled))
+    if (soundEnabled) playTone(true)
+  })
+}
+
+function playTone(correct: boolean) {
+  if (!soundEnabled) return
+  audioContext ??= new AudioContext()
+  if (audioContext.state === 'suspended') void audioContext.resume()
+  const oscillator = audioContext.createOscillator()
+  const gain = audioContext.createGain()
+  const now = audioContext.currentTime
+  oscillator.type = 'square'
+  oscillator.frequency.setValueAtTime(correct ? 660 : 190, now)
+  oscillator.frequency.exponentialRampToValueAtTime(correct ? 880 : 120, now + 0.12)
+  gain.gain.setValueAtTime(0.08, now)
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14)
+  oscillator.connect(gain)
+  gain.connect(audioContext.destination)
+  oscillator.start(now)
+  oscillator.stop(now + 0.15)
+}
+
+renderSetup()
