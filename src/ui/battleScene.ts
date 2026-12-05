@@ -103,26 +103,30 @@ export function startBattleScene(
   }
   activeScene = scene
 
-  const renderFrame = (now: number) => {
-    if (activeScene !== scene) return
-    const context = canvas.getContext('2d')
-    if (!context) throw new Error('Impossible de créer le contexte graphique du combat.')
-    drawBattleScene(context, canvas.width, canvas.height, scene, now)
-    scene.frameRequest = requestAnimationFrame(renderFrame)
-  }
-
-  scene.frameRequest = requestAnimationFrame(renderFrame)
+  renderScene(scene, performance.now())
 }
 
 export function playBattleAnimation(animation: BattleAnimation): void {
   if (!activeScene) return
+  cancelAnimationFrame(activeScene.frameRequest)
   activeScene.animation = animation
   activeScene.animationStartedAt = performance.now()
+  renderScene(activeScene, activeScene.animationStartedAt)
 }
 
 export function stopBattleScene(): void {
   if (activeScene) cancelAnimationFrame(activeScene.frameRequest)
   activeScene = undefined
+}
+
+function renderScene(scene: BattleScene, now: number): void {
+  if (activeScene !== scene) return
+  const context = scene.canvas.getContext('2d')
+  if (!context) throw new Error('Impossible de créer le contexte graphique du combat.')
+  drawBattleScene(context, scene.canvas.width, scene.canvas.height, scene, now)
+  scene.frameRequest = scene.animation === 'idle'
+    ? 0
+    : requestAnimationFrame((nextFrame) => renderScene(scene, nextFrame))
 }
 
 function drawBattleScene(
