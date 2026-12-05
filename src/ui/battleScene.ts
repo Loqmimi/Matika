@@ -1,6 +1,6 @@
 const spriteSheets = {
   heroIdle: { src: '/assets/sprites/10_hero_idle.png', frames: 4 },
-  heroAttack: { src: '/assets/sprites/11_hero_attack.png', frames: 6 },
+  heroAttack: { src: '/assets/sprites/11_hero_attack.png', frames: 7 },
   heroHurt: { src: '/assets/sprites/12_hero_hurt.png', frames: 3 },
   heroVictory: { src: '/assets/sprites/13_hero_victory.png', frames: 4 },
   heroKnockout: { src: '/assets/sprites/14_hero_ko.png', frames: 3 },
@@ -51,6 +51,8 @@ const spriteSize = 64
 const spriteScale = 3
 const characterSize = spriteSize * spriteScale
 const groundY = 180
+// The supplied attack strip packs seven poses with uneven spacing and overlapping bounds.
+const heroAttackFrameBounds = [0, 60, 112, 168, 230, 280, 335, 384]
 const heroStartX = 142
 const golemStartX = 418
 let assetLoading: Promise<void> | undefined
@@ -66,7 +68,7 @@ export function preloadBattleAssets(): Promise<void> {
             try {
               spriteImages.set(key, image)
               if (characterSpriteKeys.has(key)) {
-                spriteFrameGeometry.set(key, measureSpriteFrames(image, sheet.frames))
+                spriteFrameGeometry.set(key, measureSpriteFrames(key, image, sheet.frames))
               }
               resolve()
             } catch (error) {
@@ -76,7 +78,9 @@ export function preloadBattleAssets(): Promise<void> {
           image.onerror = () => reject(new Error(`Impossible de charger le fichier ${sheet.src}.`))
           image.src = sheet.src
         })),
-    ).then(() => undefined).catch((error: unknown) => {
+    ).then(() => {
+      normalizeCharacterPivots()
+    }).catch((error: unknown) => {
       spriteImages.clear()
       spriteFrameGeometry.clear()
       assetLoading = undefined
@@ -150,9 +154,12 @@ function drawBattleScene(
   let golemFrame = Math.floor(now / 250) % spriteSheets.golemIdle.frames
 
   if (scene.animation === 'hero-attack') {
-    heroX += lungeOffset(actionTime, 78, 340, 470, 850)
+    heroX += lungeOffset(actionTime, 52, 340, 470, 850)
     heroSprite = 'heroAttack'
-    heroFrame = Math.min(5, Math.floor(actionTime / 85))
+    heroFrame = Math.min(
+      spriteSheets.heroAttack.frames - 1,
+      Math.floor(actionTime / (850 / spriteSheets.heroAttack.frames)),
+    )
     if (actionTime >= 320) {
       golemSprite = 'golemHurt'
       golemFrame = Math.min(2, Math.floor((actionTime - 320) / 120))
@@ -163,9 +170,12 @@ function drawBattleScene(
       drawEffect(ctx, 'sparkles', Math.floor((actionTime - 465) / 110) % 4, 288, 45, 80)
     }
   } else if (scene.animation === 'monster-attack') {
-    golemX -= lungeOffset(actionTime, 74, 340, 470, 850)
+    golemX -= lungeOffset(actionTime, 52, 340, 470, 850)
     golemSprite = 'golemAttack'
-    golemFrame = Math.min(5, Math.floor(actionTime / 85))
+    golemFrame = Math.min(
+      spriteSheets.golemAttack.frames - 1,
+      Math.floor(actionTime / (850 / spriteSheets.golemAttack.frames)),
+    )
     if (actionTime >= 320) {
       heroSprite = 'heroHurt'
       heroFrame = Math.min(2, Math.floor((actionTime - 320) / 140))
@@ -257,12 +267,13 @@ function drawSprite(
   if (!image || !geometry) throw new Error(`Le sprite « ${key} » n’a pas été chargé correctement.`)
   const x = Math.round(footAnchorX - geometry.footAnchorX * spriteScale)
   const y = groundY - (geometry.bottom + 1) * spriteScale
+  const { x: sourceX, width: sourceWidth } = getFrameCrop(key, image, frame)
   ctx.drawImage(
     image,
-    frame * spriteSize,
+    sourceX,
     0,
-    spriteSize,
-    spriteSize,
+    sourceWidth,
+    image.naturalHeight,
     x,
     y,
     characterSize,
@@ -295,7 +306,11 @@ function drawActorShadow(
   ctx.fill()
 }
 
-function measureSpriteFrames(image: HTMLImageElement, frameCount: number): SpriteFrameGeometry[] {
+function measureSpriteFrames(
+  key: SpriteKey,
+  image: HTMLImageElement,
+  frameCount: number,
+): SpriteFrameGeometry[] {
   const canvas = document.createElement('canvas')
   canvas.width = spriteSize
   canvas.height = spriteSize
@@ -304,7 +319,18 @@ function measureSpriteFrames(image: HTMLImageElement, frameCount: number): Sprit
 
   return Array.from({ length: frameCount }, (_, frame) => {
     context.clearRect(0, 0, spriteSize, spriteSize)
-    context.drawImage(image, frame * spriteSize, 0, spriteSize, spriteSize, 0, 0, spriteSize, spriteSize)
+    const { x, width } = getFrameCrop(key, image, frame)
+    context.drawImage(
+      image,
+      x,
+      0,
+      width,
+      image.naturalHeight,
+      0,
+      0,
+      spriteSize,
+      spriteSize,
+    )
     const { data } = context.getImageData(0, 0, spriteSize, spriteSize)
     let bottom = -1
 
@@ -331,4 +357,44 @@ function measureSpriteFrames(image: HTMLImageElement, frameCount: number): Sprit
 
     return { bottom, footAnchorX: weightedX / totalAlpha }
   })
+}
+
+function getFrameCrop(
+  key: SpriteKey,
+  image: HTMLImageElement,
+  frame: number,
+): { x: number; width: number } {
+  if (key === 'heroAttack') {
+    const x = heroAttackFrameBounds[frame]
+    const nextX = heroAttackFrameBounds[frame + 1]
+    if (x === undefined || nextX === undefined) {
+      throw new Error(`La frame ${frame} du sprite « ${key} » n’existe pas.`)
+    }
+    return { x, width: nextX - x }
+  }
+
+  const width = image.naturalWidth / spriteSheets[key].frames
+  return { x: frame * width, width }
+}
+
+function normalizeCharacterPivots(): void {
+  const idlePivots = {
+    hero: 'heroIdle',
+    golem: 'golemIdle',
+  } as const
+
+  for (const [actor, idleKey] of Object.entries(idlePivots) as [keyof typeof idlePivots, SpriteKey][]) {
+    const idleFrames = spriteFrameGeometry.get(idleKey)
+    if (!idleFrames?.length) throw new Error(`Impossible de calculer le pivot « ${actor} ».`)
+    const pivotX = idleFrames.reduce((sum, frame) => sum + frame.footAnchorX, 0) / idleFrames.length
+
+    for (const key of characterSpriteKeys) {
+      if ((actor === 'hero' && key.startsWith('hero')) || (actor === 'golem' && key.startsWith('golem'))) {
+        const frames = spriteFrameGeometry.get(key)
+        if (frames) {
+          spriteFrameGeometry.set(key, frames.map((frame) => ({ ...frame, footAnchorX: pivotX })))
+        }
+      }
+    }
+  }
 }
