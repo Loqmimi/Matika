@@ -242,29 +242,73 @@ function playMusic(theme: 'start' | 'victory' | 'defeat') {
   if (audioContext.state === 'suspended') void audioContext.resume()
   stopMusic()
 
-  const melodies: Record<typeof theme, number[]> = {
-    start: [523, 659, 784, 1047, 784, 1047, 1319, 1568, 1319, 1047, 1175, 1319, 1047, 784, 1047, 1319],
-    victory: [659, 784, 988, 1319, 1175, 1319, 1568, 1760, 1568, 1319, 1175, 1319, 1568, 1976, 1760, 2093],
-    defeat: [440, 392, 349, 294, 330, 294, 262, 220, 247, 220, 196, 175, 196, 175, 165, 147],
+  type Note = readonly [midi: number | null, eighths: number]
+  const tracks: Record<typeof theme, { melody: Note[]; chords: number[][] }> = {
+    start: {
+      melody: [[62,2],[66,2],[69,2],[74,2],[69,2],[74,2],[78,2],[81,2],[78,2],[74,2],[69,2],[66,2],[69,2],[74,2],[78,2],[81,2]],
+      chords: [[50,54,57],[45,49,52],[47,50,54],[43,47,50]],
+    },
+    victory: {
+      melody: [[72,2],[76,2],[79,2],[84,3],[83,1],[84,2],[79,2],[76,2],[72,2],[74,2],[76,2],[79,2],[84,2],[88,3],[86,1],[84,2]],
+      chords: [[48,52,55],[53,57,60],[55,59,62],[48,52,55]],
+    },
+    defeat: {
+      melody: [[69,2],[67,2],[64,2],[62,2],[64,2],[62,2],[60,2],[57,2],[60,2],[57,2],[55,2],[52,2],[55,2],[52,2],[50,2],[45,2]],
+      chords: [[45,48,52],[43,47,50],[41,45,48],[45,48,52]],
+    },
   }
-  const beat = theme === 'start' ? 0.15 : 0.2
+  const beat = 60 / 132
+  const eighth = beat / 2
   const startAt = audioContext.currentTime + 0.04
 
-  melodies[theme].forEach((frequency, index) => {
+  const playNote = (
+    midi: number,
+    at: number,
+    duration: number,
+    waveform: OscillatorType,
+    volume: number,
+  ) => {
     const oscillator = audioContext!.createOscillator()
+    const filter = audioContext!.createBiquadFilter()
     const gain = audioContext!.createGain()
-    const noteStart = startAt + index * beat
-    oscillator.type = theme === 'defeat' ? 'triangle' : 'square'
-    oscillator.frequency.setValueAtTime(frequency, noteStart)
-    gain.gain.setValueAtTime(0.045, noteStart)
-    gain.gain.setValueAtTime(0.045, noteStart + beat * 0.65)
-    gain.gain.exponentialRampToValueAtTime(0.001, noteStart + beat * 0.9)
-    oscillator.connect(gain)
+    const releaseAt = at + Math.max(0.04, duration - 0.07)
+    oscillator.type = waveform
+    oscillator.frequency.setValueAtTime(440 * 2 ** ((midi - 69) / 12), at)
+    filter.type = 'lowpass'
+    filter.frequency.setValueAtTime(waveform === 'square' ? 2600 : 4000, at)
+    filter.Q.setValueAtTime(0.6, at)
+    gain.gain.setValueAtTime(0.0001, at)
+    gain.gain.linearRampToValueAtTime(volume, at + 0.025)
+    gain.gain.setValueAtTime(volume * 0.72, releaseAt)
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + duration)
+    oscillator.connect(filter)
+    filter.connect(gain)
     gain.connect(audioContext!.destination)
     oscillator.onended = () => musicOscillators.delete(oscillator)
     musicOscillators.add(oscillator)
-    oscillator.start(noteStart)
-    oscillator.stop(noteStart + beat)
+    oscillator.start(at)
+    oscillator.stop(at + duration + 0.01)
+  }
+
+  let slot = 0
+  for (const [midi, eighths] of tracks[theme].melody) {
+    if (midi !== null) {
+      const at = startAt + slot * eighth
+      const duration = eighths * eighth * 0.88
+      playNote(midi, at, duration, 'triangle', 0.075)
+      playNote(midi, at, duration, 'square', 0.018)
+    }
+    slot += eighths
+  }
+
+  const chordDuration = beat * 1.7
+  tracks[theme].chords.forEach((chord, bar) => {
+    const barStart = startAt + bar * beat * 4
+    chord.forEach((midi) => playNote(midi, barStart, chordDuration, 'triangle', 0.018))
+    for (let beatIndex = 0; beatIndex < 4; beatIndex += 1) {
+      const bassAt = barStart + beatIndex * beat
+      playNote(chord[0]! - 12, bassAt, beat * 0.72, 'triangle', 0.055)
+    }
   })
 }
 
