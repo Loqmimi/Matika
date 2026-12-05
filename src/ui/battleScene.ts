@@ -29,11 +29,30 @@ interface BattleScene {
   frameRequest: number
 }
 
+interface SpriteFrameGeometry {
+  bottom: number
+  footAnchorX: number
+}
+
 const spriteImages = new Map<SpriteKey, HTMLImageElement>()
+const spriteFrameGeometry = new Map<SpriteKey, SpriteFrameGeometry[]>()
+const characterSpriteKeys = new Set<SpriteKey>([
+  'heroIdle',
+  'heroAttack',
+  'heroHurt',
+  'heroVictory',
+  'heroKnockout',
+  'golemIdle',
+  'golemAttack',
+  'golemHurt',
+  'golemDefeat',
+])
 const spriteSize = 64
-const characterSize = 192
-const heroStartX = 46
-const golemStartX = 322
+const spriteScale = 3
+const characterSize = spriteSize * spriteScale
+const groundY = 180
+const heroStartX = 142
+const golemStartX = 418
 let assetLoading: Promise<void> | undefined
 let activeScene: BattleScene | undefined
 
@@ -44,14 +63,22 @@ export function preloadBattleAssets(): Promise<void> {
         .map(([key, sheet]) => new Promise<void>((resolve, reject) => {
           const image = new Image()
           image.onload = () => {
-            spriteImages.set(key, image)
-            resolve()
+            try {
+              spriteImages.set(key, image)
+              if (characterSpriteKeys.has(key)) {
+                spriteFrameGeometry.set(key, measureSpriteFrames(image, sheet.frames))
+              }
+              resolve()
+            } catch (error) {
+              reject(error)
+            }
           }
           image.onerror = () => reject(new Error(`Impossible de charger le fichier ${sheet.src}.`))
           image.src = sheet.src
         })),
     ).then(() => undefined).catch((error: unknown) => {
       spriteImages.clear()
+      spriteFrameGeometry.clear()
       assetLoading = undefined
       throw error
     })
@@ -123,28 +150,26 @@ function drawBattleScene(
   let golemFrame = Math.floor(now / 250) % spriteSheets.golemIdle.frames
 
   if (scene.animation === 'hero-attack') {
-    const progress = Math.min(1, actionTime / 420)
-    heroX += Math.round(progress * 78)
+    heroX += lungeOffset(actionTime, 78, 340, 470, 850)
     heroSprite = 'heroAttack'
-    heroFrame = Math.min(5, Math.floor(actionTime / 105))
+    heroFrame = Math.min(5, Math.floor(actionTime / 85))
     if (actionTime >= 320) {
       golemSprite = 'golemHurt'
       golemFrame = Math.min(2, Math.floor((actionTime - 320) / 120))
-      golemX += Math.min(15, Math.round((actionTime - 320) / 24))
+      golemX += lungeOffset(actionTime - 320, 15, 90, 160, 500)
       drawEffect(ctx, 'impact', Math.floor((actionTime - 320) / 75) % 6, 276, 58, 96)
     }
     if (actionTime >= 465) {
       drawEffect(ctx, 'sparkles', Math.floor((actionTime - 465) / 110) % 4, 288, 45, 80)
     }
   } else if (scene.animation === 'monster-attack') {
-    const progress = Math.min(1, actionTime / 420)
-    golemX -= Math.round(progress * 74)
+    golemX -= lungeOffset(actionTime, 74, 340, 470, 850)
     golemSprite = 'golemAttack'
-    golemFrame = Math.min(5, Math.floor(actionTime / 105))
+    golemFrame = Math.min(5, Math.floor(actionTime / 85))
     if (actionTime >= 320) {
       heroSprite = 'heroHurt'
       heroFrame = Math.min(2, Math.floor((actionTime - 320) / 140))
-      heroX -= Math.min(10, Math.round((actionTime - 320) / 30))
+      heroX -= lungeOffset(actionTime - 320, 10, 110, 180, 520)
       drawEffect(ctx, 'impact', Math.floor((actionTime - 320) / 75) % 6, 174, 76, 88)
     }
     if (actionTime >= 465) {
@@ -163,10 +188,31 @@ function drawBattleScene(
     heroFrame = Math.min(2, Math.floor(actionTime / 220))
   }
 
-  drawActorShadow(ctx, heroX, height - 33, 54)
-  drawActorShadow(ctx, golemX, height - 33, 58)
-  drawSprite(ctx, heroSprite, heroFrame, heroX, 15)
-  drawSprite(ctx, golemSprite, golemFrame, golemX, 15)
+  drawActorShadow(ctx, heroX, groundY + 2, 54)
+  drawActorShadow(ctx, golemX, groundY + 2, 58)
+  drawSprite(ctx, heroSprite, heroFrame, heroX)
+  drawSprite(ctx, golemSprite, golemFrame, golemX)
+}
+
+function lungeOffset(
+  time: number,
+  distance: number,
+  approachEnd: number,
+  holdEnd: number,
+  returnEnd: number,
+): number {
+  if (time <= 0) return 0
+  if (time < approachEnd) return distance * easeInOut(time / approachEnd)
+  if (time < holdEnd) return distance
+  if (time < returnEnd) {
+    return distance * (1 - easeInOut((time - holdEnd) / (returnEnd - holdEnd)))
+  }
+  return 0
+}
+
+function easeInOut(progress: number): number {
+  const clamped = Math.max(0, Math.min(1, progress))
+  return clamped * clamped * (3 - 2 * clamped)
 }
 
 function drawBackground(ctx: CanvasRenderingContext2D, width: number, height: number): void {
@@ -204,11 +250,13 @@ function drawSprite(
   ctx: CanvasRenderingContext2D,
   key: SpriteKey,
   frame: number,
-  x: number,
-  y: number,
+  footAnchorX: number,
 ): void {
   const image = spriteImages.get(key)
-  if (!image) throw new Error(`Le sprite « ${key} » n’a pas été chargé.`)
+  const geometry = spriteFrameGeometry.get(key)?.[frame]
+  if (!image || !geometry) throw new Error(`Le sprite « ${key} » n’a pas été chargé correctement.`)
+  const x = Math.round(footAnchorX - geometry.footAnchorX * spriteScale)
+  const y = groundY - (geometry.bottom + 1) * spriteScale
   ctx.drawImage(
     image,
     frame * spriteSize,
@@ -237,12 +285,50 @@ function drawEffect(
 
 function drawActorShadow(
   ctx: CanvasRenderingContext2D,
-  x: number,
+  footAnchorX: number,
   y: number,
   radius: number,
 ): void {
   ctx.fillStyle = 'rgb(35 43 42 / 25%)'
   ctx.beginPath()
-  ctx.ellipse(x + characterSize / 2, y, radius, 10, 0, 0, Math.PI * 2)
+  ctx.ellipse(footAnchorX, y, radius, 7, 0, 0, Math.PI * 2)
   ctx.fill()
+}
+
+function measureSpriteFrames(image: HTMLImageElement, frameCount: number): SpriteFrameGeometry[] {
+  const canvas = document.createElement('canvas')
+  canvas.width = spriteSize
+  canvas.height = spriteSize
+  const context = canvas.getContext('2d', { willReadFrequently: true })
+  if (!context) throw new Error('Impossible de mesurer les frames des personnages.')
+
+  return Array.from({ length: frameCount }, (_, frame) => {
+    context.clearRect(0, 0, spriteSize, spriteSize)
+    context.drawImage(image, frame * spriteSize, 0, spriteSize, spriteSize, 0, 0, spriteSize, spriteSize)
+    const { data } = context.getImageData(0, 0, spriteSize, spriteSize)
+    let bottom = -1
+
+    for (let y = spriteSize - 1; y >= 0 && bottom < 0; y -= 1) {
+      for (let x = 0; x < spriteSize; x += 1) {
+        if (data[(y * spriteSize + x) * 4 + 3] > 0) {
+          bottom = y
+          break
+        }
+      }
+    }
+
+    if (bottom < 0) throw new Error(`La frame ${frame} d’un personnage est vide.`)
+
+    let weightedX = 0
+    let totalAlpha = 0
+    for (let y = Math.max(0, bottom - 7); y <= bottom; y += 1) {
+      for (let x = 0; x < spriteSize; x += 1) {
+        const alpha = data[(y * spriteSize + x) * 4 + 3]
+        weightedX += (x + 0.5) * alpha
+        totalAlpha += alpha
+      }
+    }
+
+    return { bottom, footAnchorX: weightedX / totalAlpha }
+  })
 }
