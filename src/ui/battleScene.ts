@@ -150,8 +150,8 @@ function drawBattleScene(
   let golemX = golemStartX
   let heroSprite: SpriteKey = 'heroIdle'
   let golemSprite: SpriteKey = 'golemIdle'
-  let heroFrame = Math.floor(now / 220) % spriteSheets.heroIdle.frames
-  let golemFrame = Math.floor(now / 250) % spriteSheets.golemIdle.frames
+  let heroFrame = 0
+  let golemFrame = 0
 
   if (scene.animation === 'hero-attack') {
     heroX += lungeOffset(actionTime, 52, 340, 470, 850)
