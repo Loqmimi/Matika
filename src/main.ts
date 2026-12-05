@@ -10,7 +10,7 @@ if (!app) {
   throw new Error('Élément racine #app introuvable.')
 }
 
-const ROUND_SECONDS = 7
+const ROUND_SECONDS = 9
 let session: Session | undefined
 let timerId: number | undefined
 let nextRoundId: number | undefined
@@ -36,7 +36,7 @@ function renderSetup() {
         <fieldset class="table-picker">
           <legend>Choisis tes tables</legend>
           <div class="table-grid">
-            ${Array.from({ length: 11 }, (_, i) => i + 2).map((table) => `
+            ${Array.from({ length: 8 }, (_, i) => i + 2).map((table) => `
               <label class="table-choice">
                 <input type="checkbox" name="table" value="${table}" ${table <= 5 ? 'checked' : ''}>
                 <span>${table}</span>
@@ -47,7 +47,7 @@ function renderSetup() {
         <label class="timer-choice">
           <input id="timed-mode" type="checkbox" checked>
           <span class="toggle-indicator" aria-hidden="true"></span>
-          <span><strong>Défi chrono</strong><small>7 secondes par question</small></span>
+          <span><strong>Défi chrono</strong><small>9 secondes par question</small></span>
         </label>
         <button class="primary-button" id="start-game" type="button">Commencer le combat <span aria-hidden="true">›</span></button>
         <p class="best-score" id="best-score"></p>

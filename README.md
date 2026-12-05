@@ -4,7 +4,7 @@ Mini-jeu web de révision des tables de multiplication, conçu pour mobile, tabl
 
 ## Jouer
 
-Choisis les tables puis réponds aux questions à quatre choix. Le mode chrono laisse 7 secondes par question; les erreurs sont sauvegardées dans `localStorage` et reproposées lors d’une prochaine partie jusqu’à ce qu’elles soient réussies. Une partie comporte 12 bonnes réponses pour gagner; Tessnym peut encaisser jusqu’à 8 erreurs. Le meilleur score est également conservé localement.
+Choisis les tables de 2 à 9 puis réponds aux questions à quatre choix (multiplicateurs de 1 à 9). Le mode chrono laisse 9 secondes par question; les erreurs sont sauvegardées dans `localStorage` et reproposées lors d’une prochaine partie jusqu’à ce qu’elles soient réussies. Une partie comporte 12 bonnes réponses pour gagner; Tessnym peut encaisser jusqu’à 8 erreurs. Le meilleur score est également conservé localement.
 
 Des jingles chiptune originaux et courts accompagnent le début et la fin du combat. Le bouton Son permet de les couper.
 

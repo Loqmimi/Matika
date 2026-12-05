@@ -5,7 +5,7 @@ export interface ReviewFact {
 
 const STORAGE_KEY = 'matika-review-deck'
 
-function isReviewFact(value: unknown): value is ReviewFact {
+function isStoredReviewFact(value: unknown): value is ReviewFact {
   if (typeof value !== 'object' || value === null) return false
   const fact = value as Record<string, unknown>
   return Number.isInteger(fact.left)
@@ -21,10 +21,16 @@ export function loadReviewDeck(): ReviewFact[] {
   if (stored === null) return []
 
   const deck: unknown = JSON.parse(stored)
-  if (!Array.isArray(deck) || !deck.every(isReviewFact)) {
+  if (!Array.isArray(deck) || !deck.every(isStoredReviewFact)) {
     throw new Error('Les questions à réviser enregistrées sont invalides.')
   }
-  return deck
+  const supportedFacts = deck.filter(
+    (fact) => fact.left <= 9 && fact.right <= 9,
+  )
+  if (supportedFacts.length !== deck.length) {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(supportedFacts))
+  }
+  return supportedFacts
 }
 
 export function recordReviewFact(fact: ReviewFact): void {

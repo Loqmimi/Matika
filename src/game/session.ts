@@ -30,7 +30,10 @@ function makeQuestion(left: number, right: number, isReview = false): Question {
   const choices = new Set([answer])
   while (choices.size < 4) {
     const offset = Math.floor(Math.random() * 11) + 1
-    const distractor = Math.random() < 0.5 ? answer + offset : Math.max(1, answer - offset)
+    const candidate = Math.random() < 0.5 ? answer + offset : answer - offset
+    const distractor = candidate > 81 || candidate < 1
+      ? answer + (candidate > 81 ? -offset : offset)
+      : candidate
     choices.add(distractor)
   }
   return { left, right, answer, choices: [...choices].sort(() => Math.random() - 0.5), isReview }
@@ -38,7 +41,7 @@ function makeQuestion(left: number, right: number, isReview = false): Question {
 
 function makeRandomQuestion(tables: number[]): Question {
   const left = tables[Math.floor(Math.random() * tables.length)]!
-  const right = Math.floor(Math.random() * 12) + 1
+  const right = Math.floor(Math.random() * 9) + 1
   return makeQuestion(left, right)
 }
 
@@ -47,13 +50,15 @@ export function createSession(
   timed: boolean,
   reviewFacts: ReviewFact[] = [],
 ): Session {
-  const selectedTables = [...new Set(tables)].filter((table) => table >= 2 && table <= 12)
+  const selectedTables = [...new Set(tables)].filter((table) => table >= 2 && table <= 9)
   if (selectedTables.length === 0) {
-    throw new Error('Sélectionne au moins une table entre 2 et 12.')
+    throw new Error('Sélectionne au moins une table entre 2 et 9.')
   }
-  const pendingReviewQuestions = reviewFacts.map(
+  const pendingReviewQuestions = reviewFacts
+    .filter(({ left, right }) => left >= 2 && left <= 9 && right >= 1 && right <= 9)
+    .map(
     ({ left, right }) => makeQuestion(left, right, true),
-  )
+    )
   return {
     tables: selectedTables,
     timed,
