@@ -20,24 +20,31 @@
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 9px;
+  gap: 10px;
   color: #17263b;
-  font-size: 0.9rem;
+  text-decoration: none;
+}
+
+.brand-name {
+  font-size: 1.15rem;
   font-weight: 1000;
-  letter-spacing: 0.13em;
+  letter-spacing: -0.045em;
 }
 
 .brand-mark {
   display: grid;
-  width: 31px;
-  height: 31px;
+  width: 35px;
+  height: 35px;
   place-items: center;
   border: 2px solid #17263b;
-  border-radius: 8px;
+  border-radius: 11px;
   background: #f2b84b;
-  box-shadow: 2px 2px 0 #17263b;
-  font-size: 1.15rem;
+  box-shadow: 2px 3px 0 #17263b;
+  color: #167f79;
+  font-size: 1.45rem;
+  font-weight: 1000;
   letter-spacing: 0;
+  line-height: 1;
 }
 
 .setup-card {

@@ -29,7 +29,7 @@ function renderSetup() {
   session = undefined
   app!.innerHTML = `
     <main class="setup-screen">
-      <header class="brand"><span class="brand-mark" aria-hidden="true">M</span><span>MATIKA</span></header>
+      <header class="brand"><span class="brand-mark" aria-hidden="true">×</span><span class="brand-name">Matika</span></header>
       <section class="setup-card" aria-labelledby="setup-title">
         <p class="eyebrow">Prêt·e pour l’aventure ?</p>
         <h1 id="setup-title">Les tables<br>à l’épreuve !</h1>
@@ -95,7 +95,7 @@ function renderBattle() {
     <main class="game-screen">
       <header class="game-header">
         <button class="icon-button" id="leave-game" type="button" aria-label="Quitter le combat">←</button>
-        <div class="brand"><span class="brand-mark" aria-hidden="true">M</span><span>MATIKA</span></div>
+        <div class="brand"><span class="brand-mark" aria-hidden="true">×</span><span class="brand-name">Matika</span></div>
         <div class="score-pill" aria-label="Score">${session.score}<span> pts</span></div>
       </header>
       <section class="battle-card" aria-label="Arène de combat">
