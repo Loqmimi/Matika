@@ -42,7 +42,17 @@
 }
 
 .brand--large .brand-name {
-  font-size: clamp(3.5rem, 14vw, 5rem);
+  color: #f2b84b;
+  font-family: "Arial Rounded MT Bold", "Nunito", system-ui, sans-serif;
+  font-size: clamp(3.6rem, 18vw, 4.5rem);
+  letter-spacing: -0.045em;
+  -webkit-text-stroke: 3px #17263b;
+  paint-order: stroke fill;
+  text-shadow:
+    0 -2px 0 #fffdf7,
+    0 3px 0 #e7a54a,
+    0 5px 0 #17263b,
+    0 8px 10px rgb(23 38 59 / 18%);
 }
 
 .setup-card {
@@ -492,7 +502,7 @@ p {
   }
 
   .brand--large .brand-name {
-    font-size: clamp(3.2rem, 17.5vw, 4.25rem);
+    font-size: clamp(3.6rem, 18vw, 4.5rem);
   }
 
   .table-grid {
