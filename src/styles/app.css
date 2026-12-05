@@ -32,17 +32,17 @@
   font-size: 1.65rem;
   font-weight: 1000;
   letter-spacing: -0.06em;
-  -webkit-text-stroke: 1.5px #17263b;
+  color: #17263b;
+  -webkit-text-stroke: 0.9px #17263b;
   text-shadow:
-    0 2px 0 #f2cf79,
-    0 4px 0 #d5a448,
-    0 6px 0 #a8752b,
-    0 8px 0 #17263b,
-    0 10px 10px rgb(23 38 59 / 22%);
+    0 2px 0 #fffdf7,
+    0 4px 0 #f2b84b,
+    0 6px 0 #e7a54a,
+    0 8px 8px rgb(23 38 59 / 12%);
 }
 
 .brand--large .brand-name {
-  font-size: clamp(3rem, 12vw, 4.25rem);
+  font-size: clamp(3.5rem, 14vw, 5rem);
 }
 
 .setup-card {
@@ -492,7 +492,7 @@ p {
   }
 
   .brand--large .brand-name {
-    font-size: clamp(2.8rem, 14vw, 3.5rem);
+    font-size: clamp(3.2rem, 17.5vw, 4.25rem);
   }
 
   .table-grid {
