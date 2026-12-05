@@ -20,31 +20,29 @@
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  justify-content: center;
+  max-width: 100%;
   color: #17263b;
   text-decoration: none;
 }
 
 .brand-name {
-  font-size: 1.15rem;
+  white-space: nowrap;
+  font-family: system-ui, sans-serif;
+  font-size: 1.65rem;
   font-weight: 1000;
-  letter-spacing: -0.045em;
+  letter-spacing: -0.06em;
+  -webkit-text-stroke: 1.5px #17263b;
+  text-shadow:
+    0 2px 0 #f2cf79,
+    0 4px 0 #d5a448,
+    0 6px 0 #a8752b,
+    0 8px 0 #17263b,
+    0 10px 10px rgb(23 38 59 / 22%);
 }
 
-.brand-mark {
-  display: grid;
-  width: 35px;
-  height: 35px;
-  place-items: center;
-  border: 2px solid #17263b;
-  border-radius: 11px;
-  background: #f2b84b;
-  box-shadow: 2px 3px 0 #17263b;
-  color: #167f79;
-  font-size: 1.45rem;
-  font-weight: 1000;
-  letter-spacing: 0;
-  line-height: 1;
+.brand--large .brand-name {
+  font-size: clamp(3rem, 12vw, 4.25rem);
 }
 
 .setup-card {
@@ -218,6 +216,10 @@ p {
 
 .game-header .brand {
   justify-self: center;
+}
+
+.game-header .brand-name {
+  font-size: clamp(1.25rem, 5vw, 1.65rem);
 }
 
 .icon-button {
@@ -487,6 +489,10 @@ p {
   .game-screen {
     padding-right: 13px;
     padding-left: 13px;
+  }
+
+  .brand--large .brand-name {
+    font-size: clamp(2.8rem, 14vw, 3.5rem);
   }
 
   .table-grid {
