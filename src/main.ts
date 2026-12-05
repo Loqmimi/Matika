@@ -79,8 +79,11 @@ function renderSetup() {
     session = createSession(tables, timed, loadReviewDeck())
     soundEnabled = true
     renderBattle()
-    playMusic('start')
-    startBattleMusic()
+    void resumeAudio().then(() => {
+      if (!soundEnabled || session?.status !== 'playing') return
+      playMusic('start')
+      startBattleMusic()
+    })
   })
 }
 
@@ -235,11 +238,16 @@ function bindBattleControls() {
   document.querySelector<HTMLButtonElement>('#play-again')?.addEventListener('click', renderSetup)
   document.querySelector<HTMLButtonElement>('#sound-toggle')?.addEventListener('click', (event) => {
     soundEnabled = !soundEnabled
-    if (!soundEnabled) stopMusic()
     const button = event.currentTarget as HTMLButtonElement
     button.textContent = soundEnabled ? 'Son activé' : 'Son désactivé'
     button.setAttribute('aria-pressed', String(soundEnabled))
-    if (soundEnabled) startBattleMusic()
+    if (soundEnabled) {
+      void resumeAudio().then(() => {
+        if (soundEnabled && session?.status === 'playing') startBattleMusic()
+      })
+    } else {
+      stopMusic()
+    }
   })
 }
 
@@ -255,7 +263,7 @@ function stopMusic() {
 function playMusic(theme: 'start' | 'victory' | 'defeat') {
   if (!soundEnabled) return
   audioContext ??= new AudioContext()
-  if (audioContext.state === 'suspended') void audioContext.resume()
+  if (audioContext.state !== 'running') return
   stopMusic()
 
   type Note = readonly [midi: number | null, eighths: number]
@@ -282,7 +290,7 @@ function playMusic(theme: 'start' | 'victory' | 'defeat') {
     if (midi !== null) {
       const at = startAt + slot * eighth
       const duration = eighths * eighth * 0.88
-      scheduleMusicNote(midi, at, duration, 'triangle', 0.03)
+      scheduleMusicNote(midi, at, duration, 'triangle', 0.065)
     }
     slot += eighths
   }
@@ -290,10 +298,10 @@ function playMusic(theme: 'start' | 'victory' | 'defeat') {
   const chordDuration = beat * 1.5
   tracks[theme].chords.forEach((chord, bar) => {
     const barStart = startAt + bar * beat * 4
-    chord.forEach((midi) => scheduleMusicNote(midi, barStart, chordDuration, 'triangle', 0.009))
+    chord.forEach((midi) => scheduleMusicNote(midi, barStart, chordDuration, 'triangle', 0.015))
     for (let beatIndex = 0; beatIndex < 4; beatIndex += 1) {
       const bassAt = barStart + beatIndex * beat
-      scheduleMusicNote(chord[0]! - 12, bassAt, beat * 0.72, 'triangle', 0.022)
+      scheduleMusicNote(chord[0]! - 12, bassAt, beat * 0.72, 'triangle', 0.04)
     }
   })
 }
@@ -331,7 +339,7 @@ function scheduleMusicNote(
 function startBattleMusic() {
   if (!soundEnabled || musicLoopId !== undefined) return
   audioContext ??= new AudioContext()
-  if (audioContext.state === 'suspended') void audioContext.resume()
+  if (audioContext.state !== 'running') return
 
   const phrases = [
     { melody: [60, 64, 67, 72, 67, 64, 62, 64], chord: [48, 52, 55], bass: [48, 55, 43, 55] },
@@ -348,19 +356,25 @@ function startBattleMusic() {
     const phrase = phrases[phraseIndex % phrases.length]!
     const startAt = audioContext.currentTime + 0.04
     phrase.melody.forEach((midi, index) => {
-      scheduleMusicNote(midi, startAt + index * eighth, eighth * 0.72, 'triangle', 0.012)
+      scheduleMusicNote(midi, startAt + index * eighth, eighth * 0.72, 'triangle', 0.052)
     })
     phrase.chord.forEach((midi) => {
-      scheduleMusicNote(midi, startAt, beat * 1.8, 'triangle', 0.004)
+      scheduleMusicNote(midi, startAt, beat * 1.8, 'triangle', 0.014)
     })
     phrase.bass.forEach((midi, index) => {
-      scheduleMusicNote(midi - 12, startAt + index * beat, beat * 0.65, 'triangle', 0.01)
+      scheduleMusicNote(midi - 12, startAt + index * beat, beat * 0.65, 'triangle', 0.04)
     })
     phraseIndex += 1
   }
 
   playPhrase()
   musicLoopId = window.setInterval(playPhrase, beat * 4 * 1000)
+}
+
+function resumeAudio(): Promise<AudioContext> {
+  audioContext ??= new AudioContext()
+  if (audioContext.state === 'running') return Promise.resolve(audioContext)
+  return audioContext.resume().then(() => audioContext!)
 }
 
 function playTone(correct: boolean) {
@@ -373,7 +387,7 @@ function playTone(correct: boolean) {
   oscillator.type = 'triangle'
   oscillator.frequency.setValueAtTime(correct ? 523 : 165, now)
   oscillator.frequency.exponentialRampToValueAtTime(correct ? 659 : 131, now + 0.1)
-  gain.gain.setValueAtTime(0.035, now)
+  gain.gain.setValueAtTime(0.055, now)
   gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11)
   oscillator.connect(gain)
   gain.connect(audioContext.destination)
