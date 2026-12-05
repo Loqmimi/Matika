@@ -17,6 +17,7 @@ let nextRoundId: number | undefined
 let soundEnabled = false
 let audioContext: AudioContext | undefined
 const musicOscillators = new Set<OscillatorNode>()
+let musicLoopId: number | undefined
 
 function stopTimers() {
   window.clearInterval(timerId)
@@ -79,6 +80,7 @@ function renderSetup() {
     soundEnabled = true
     renderBattle()
     playMusic('start')
+    startBattleMusic()
   })
 }
 
@@ -237,11 +239,13 @@ function bindBattleControls() {
     const button = event.currentTarget as HTMLButtonElement
     button.textContent = soundEnabled ? 'Son activé' : 'Son désactivé'
     button.setAttribute('aria-pressed', String(soundEnabled))
-    if (soundEnabled) playTone(true)
+    if (soundEnabled) startBattleMusic()
   })
 }
 
 function stopMusic() {
+  window.clearInterval(musicLoopId)
+  musicLoopId = undefined
   for (const oscillator of musicOscillators) {
     oscillator.stop()
   }
@@ -273,41 +277,12 @@ function playMusic(theme: 'start' | 'victory' | 'defeat') {
   const eighth = beat / 2
   const startAt = audioContext.currentTime + 0.04
 
-  const playNote = (
-    midi: number,
-    at: number,
-    duration: number,
-    waveform: OscillatorType,
-    volume: number,
-  ) => {
-    const oscillator = audioContext!.createOscillator()
-    const filter = audioContext!.createBiquadFilter()
-    const gain = audioContext!.createGain()
-    const releaseAt = at + Math.max(0.04, duration - 0.07)
-    oscillator.type = waveform
-    oscillator.frequency.setValueAtTime(440 * 2 ** ((midi - 69) / 12), at)
-    filter.type = 'lowpass'
-    filter.frequency.setValueAtTime(1700, at)
-    filter.Q.setValueAtTime(0.6, at)
-    gain.gain.setValueAtTime(0.0001, at)
-    gain.gain.linearRampToValueAtTime(volume, at + 0.025)
-    gain.gain.setValueAtTime(volume * 0.72, releaseAt)
-    gain.gain.exponentialRampToValueAtTime(0.0001, at + duration)
-    oscillator.connect(filter)
-    filter.connect(gain)
-    gain.connect(audioContext!.destination)
-    oscillator.onended = () => musicOscillators.delete(oscillator)
-    musicOscillators.add(oscillator)
-    oscillator.start(at)
-    oscillator.stop(at + duration + 0.01)
-  }
-
   let slot = 0
   for (const [midi, eighths] of tracks[theme].melody) {
     if (midi !== null) {
       const at = startAt + slot * eighth
       const duration = eighths * eighth * 0.88
-      playNote(midi, at, duration, 'triangle', 0.03)
+      scheduleMusicNote(midi, at, duration, 'triangle', 0.03)
     }
     slot += eighths
   }
@@ -315,12 +290,77 @@ function playMusic(theme: 'start' | 'victory' | 'defeat') {
   const chordDuration = beat * 1.5
   tracks[theme].chords.forEach((chord, bar) => {
     const barStart = startAt + bar * beat * 4
-    chord.forEach((midi) => playNote(midi, barStart, chordDuration, 'triangle', 0.009))
+    chord.forEach((midi) => scheduleMusicNote(midi, barStart, chordDuration, 'triangle', 0.009))
     for (let beatIndex = 0; beatIndex < 4; beatIndex += 1) {
       const bassAt = barStart + beatIndex * beat
-      playNote(chord[0]! - 12, bassAt, beat * 0.72, 'triangle', 0.022)
+      scheduleMusicNote(chord[0]! - 12, bassAt, beat * 0.72, 'triangle', 0.022)
     }
   })
+}
+
+function scheduleMusicNote(
+  midi: number,
+  at: number,
+  duration: number,
+  waveform: OscillatorType,
+  volume: number,
+) {
+  if (!audioContext) return
+  const oscillator = audioContext.createOscillator()
+  const filter = audioContext.createBiquadFilter()
+  const gain = audioContext.createGain()
+  const releaseAt = at + Math.max(0.04, duration - 0.07)
+  oscillator.type = waveform
+  oscillator.frequency.setValueAtTime(440 * 2 ** ((midi - 69) / 12), at)
+  filter.type = 'lowpass'
+  filter.frequency.setValueAtTime(1700, at)
+  filter.Q.setValueAtTime(0.6, at)
+  gain.gain.setValueAtTime(0.0001, at)
+  gain.gain.linearRampToValueAtTime(volume, at + 0.025)
+  gain.gain.setValueAtTime(volume * 0.72, releaseAt)
+  gain.gain.exponentialRampToValueAtTime(0.0001, at + duration)
+  oscillator.connect(filter)
+  filter.connect(gain)
+  gain.connect(audioContext.destination)
+  oscillator.onended = () => musicOscillators.delete(oscillator)
+  musicOscillators.add(oscillator)
+  oscillator.start(at)
+  oscillator.stop(at + duration + 0.01)
+}
+
+function startBattleMusic() {
+  if (!soundEnabled || musicLoopId !== undefined) return
+  audioContext ??= new AudioContext()
+  if (audioContext.state === 'suspended') void audioContext.resume()
+
+  const phrases = [
+    { melody: [60, 64, 67, 72, 67, 64, 62, 64], chord: [48, 52, 55], bass: [48, 55, 43, 55] },
+    { melody: [60, 64, 69, 72, 69, 64, 62, 60], chord: [45, 49, 52], bass: [45, 52, 40, 52] },
+    { melody: [59, 62, 67, 71, 67, 62, 59, 62], chord: [43, 47, 50], bass: [43, 50, 38, 50] },
+    { melody: [60, 64, 67, 72, 69, 67, 64, 60], chord: [48, 52, 55], bass: [48, 55, 43, 48] },
+  ]
+  const beat = 60 / 108
+  const eighth = beat / 2
+  let phraseIndex = 0
+
+  const playPhrase = () => {
+    if (!audioContext || !soundEnabled) return
+    const phrase = phrases[phraseIndex % phrases.length]!
+    const startAt = audioContext.currentTime + 0.04
+    phrase.melody.forEach((midi, index) => {
+      scheduleMusicNote(midi, startAt + index * eighth, eighth * 0.72, 'triangle', 0.012)
+    })
+    phrase.chord.forEach((midi) => {
+      scheduleMusicNote(midi, startAt, beat * 1.8, 'triangle', 0.004)
+    })
+    phrase.bass.forEach((midi, index) => {
+      scheduleMusicNote(midi - 12, startAt + index * beat, beat * 0.65, 'triangle', 0.01)
+    })
+    phraseIndex += 1
+  }
+
+  playPhrase()
+  musicLoopId = window.setInterval(playPhrase, beat * 4 * 1000)
 }
 
 function playTone(correct: boolean) {
