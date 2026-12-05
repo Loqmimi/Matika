@@ -15,6 +15,7 @@ let timerId: number | undefined
 let nextRoundId: number | undefined
 let soundEnabled = false
 let audioContext: AudioContext | undefined
+const musicOscillators = new Set<OscillatorNode>()
 
 function stopTimers() {
   window.clearInterval(timerId)
@@ -30,7 +31,7 @@ function renderSetup() {
       <section class="setup-card" aria-labelledby="setup-title">
         <p class="eyebrow">Prêt·e pour l’aventure ?</p>
         <h1 id="setup-title">Les tables<br>à l’épreuve !</h1>
-        <p class="setup-copy">Choisis les tables à réviser, puis aide l’héroïne à vaincre le golem.</p>
+        <p class="setup-copy">Choisis les tables à réviser, puis aide Tessnym à vaincre le golem.</p>
         <fieldset class="table-picker">
           <legend>Choisis tes tables</legend>
           <div class="table-grid">
@@ -68,7 +69,9 @@ function renderSetup() {
     }
     const timed = document.querySelector<HTMLInputElement>('#timed-mode')?.checked ?? true
     session = createSession(tables, timed)
+    soundEnabled = true
     renderBattle()
+    playMusic('start')
   })
 }
 
@@ -84,11 +87,11 @@ function renderBattle() {
         <div class="score-pill" aria-label="Score">${session.score}<span> pts</span></div>
       </header>
       <section class="battle-card" aria-label="Arène de combat">
-        <canvas id="battle-scene" width="560" height="240" role="img" aria-label="L’héroïne affronte un golem de pierre"></canvas>
+        <canvas id="battle-scene" width="560" height="240" role="img" aria-label="Tessnym affronte un golem de pierre"></canvas>
         <div class="combatants">
           <div class="health-panel hero-health">
-            <div class="health-label"><span>HÉROÏNE</span><span id="hero-hp-label"></span></div>
-            <div class="health-track" role="meter" aria-label="Vie de l’héroïne" aria-valuemin="0" aria-valuemax="100"><span id="hero-hp"></span></div>
+            <div class="health-label"><span>TESSNYM</span><span id="hero-hp-label"></span></div>
+            <div class="health-track" role="meter" aria-label="Vie de Tessnym" aria-valuemin="0" aria-valuemax="100"><span id="hero-hp"></span></div>
           </div>
           <div class="health-panel monster-health">
             <div class="health-label"><span>GOLEM</span><span id="monster-hp-label"></span></div>
@@ -184,7 +187,7 @@ function submitAnswer(value: number | null) {
   const feedback = document.querySelector<HTMLParagraphElement>('#feedback')
   if (feedback) {
     feedback.textContent = result.correct
-      ? 'Bien joué ! L’héroïne frappe le golem !'
+      ? 'Bien joué ! Tessnym frappe le golem !'
       : value === null
         ? `Temps écoulé ! La bonne réponse était ${session.question.answer}.`
         : `Presque ! La bonne réponse était ${session.question.answer}.`
@@ -196,6 +199,7 @@ function submitAnswer(value: number | null) {
   playTone(result.correct)
 
   if (session.status !== 'playing') {
+    playMusic(session.status)
     nextRoundId = window.setTimeout(renderBattle, 1100)
     return
   }
@@ -217,10 +221,50 @@ function bindBattleControls() {
   document.querySelector<HTMLButtonElement>('#play-again')?.addEventListener('click', renderSetup)
   document.querySelector<HTMLButtonElement>('#sound-toggle')?.addEventListener('click', (event) => {
     soundEnabled = !soundEnabled
+    if (!soundEnabled) stopMusic()
     const button = event.currentTarget as HTMLButtonElement
     button.textContent = soundEnabled ? 'Son activé' : 'Son désactivé'
     button.setAttribute('aria-pressed', String(soundEnabled))
     if (soundEnabled) playTone(true)
+  })
+}
+
+function stopMusic() {
+  for (const oscillator of musicOscillators) {
+    oscillator.stop()
+  }
+  musicOscillators.clear()
+}
+
+function playMusic(theme: 'start' | 'victory' | 'defeat') {
+  if (!soundEnabled) return
+  audioContext ??= new AudioContext()
+  if (audioContext.state === 'suspended') void audioContext.resume()
+  stopMusic()
+
+  const melodies: Record<typeof theme, number[]> = {
+    start: [523, 659, 784, 1047, 784, 1047, 1319, 1568, 1319, 1047, 1175, 1319, 1047, 784, 1047, 1319],
+    victory: [659, 784, 988, 1319, 1175, 1319, 1568, 1760, 1568, 1319, 1175, 1319, 1568, 1976, 1760, 2093],
+    defeat: [440, 392, 349, 294, 330, 294, 262, 220, 247, 220, 196, 175, 196, 175, 165, 147],
+  }
+  const beat = theme === 'start' ? 0.15 : 0.2
+  const startAt = audioContext.currentTime + 0.04
+
+  melodies[theme].forEach((frequency, index) => {
+    const oscillator = audioContext!.createOscillator()
+    const gain = audioContext!.createGain()
+    const noteStart = startAt + index * beat
+    oscillator.type = theme === 'defeat' ? 'triangle' : 'square'
+    oscillator.frequency.setValueAtTime(frequency, noteStart)
+    gain.gain.setValueAtTime(0.045, noteStart)
+    gain.gain.setValueAtTime(0.045, noteStart + beat * 0.65)
+    gain.gain.exponentialRampToValueAtTime(0.001, noteStart + beat * 0.9)
+    oscillator.connect(gain)
+    gain.connect(audioContext!.destination)
+    oscillator.onended = () => musicOscillators.delete(oscillator)
+    musicOscillators.add(oscillator)
+    oscillator.start(noteStart)
+    oscillator.stop(noteStart + beat)
   })
 }
 
