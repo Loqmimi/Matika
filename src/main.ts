@@ -1,6 +1,12 @@
 import './styles/base.css'
 import './styles/app.css'
-import { createSession, answerQuestion, nextQuestion, type Session } from './game/session'
+import {
+  advanceToRoundTwo,
+  createSession,
+  answerQuestion,
+  nextQuestion,
+  type Session,
+} from './game/session'
 import { loadReviewDeck, recordReviewFact, resolveReviewFact } from './storage/reviewDeck'
 import { drawBattleScene } from './ui/battleScene'
 
@@ -91,6 +97,7 @@ function renderBattle() {
   if (!session) return
   stopTimers()
   const isEnd = session.status !== 'playing'
+  const isRoundWon = session.status === 'round-won'
   app!.innerHTML = `
     <main class="game-screen">
       <header class="game-header">
@@ -113,7 +120,7 @@ function renderBattle() {
       </section>
       <section class="quiz-card" aria-labelledby="question">
         <div class="quiz-topline">
-          <span class="round-label" id="round-label"></span>
+          <span class="round-label" id="round-label">ROUND ${session.round}</span>
           <span class="combo-label" id="combo-label"></span>
         </div>
         <div class="timer-track ${session.timed ? '' : 'timer-hidden'}" aria-label="Temps restant"><span id="timer-bar"></span></div>
@@ -124,10 +131,12 @@ function renderBattle() {
       <button class="sound-button" id="sound-toggle" type="button" aria-pressed="${soundEnabled}">${soundEnabled ? 'Son activé' : 'Son désactivé'}</button>
       ${isEnd ? `<div class="result-overlay" role="dialog" aria-modal="true" aria-labelledby="result-title">
         <section class="result-card">
-          <p class="eyebrow">${session.status === 'victory' ? 'Quel talent !' : 'Courage, aventurier·ère !'}</p>
-          <h2 id="result-title">${session.status === 'victory' ? 'Victoire !' : 'Fin du combat'}</h2>
-          <p>Tu as obtenu <strong>${session.score} points</strong>.</p>
-          <button class="primary-button" id="play-again" type="button">Nouvelle partie</button>
+          <p class="eyebrow">${isRoundWon ? 'Premier duel remporté !' : session.status === 'victory' ? 'Quel talent !' : 'Courage, aventurier·ère !'}</p>
+          <h2 id="result-title">${isRoundWon ? 'ROUND 1 GAGNÉ !' : session.status === 'victory' ? 'Victoire finale !' : 'Fin du combat'}</h2>
+          <p>${isRoundWon
+            ? 'Le round 2 t’attend avec les multiplicateurs jusqu’à 12 !'
+            : `Tu as obtenu ${session.score} points.`}</p>
+          <button class="primary-button" id="${isRoundWon ? 'next-round' : 'play-again'}" type="button">${isRoundWon ? 'Lancer le round 2' : 'Nouvelle partie'}</button>
         </section>
       </div>` : ''}
     </main>
@@ -138,7 +147,7 @@ function renderBattle() {
   bindBattleControls()
   if (!isEnd && session.timed) startTimer()
 
-  if (isEnd) {
+  if (session.status === 'victory' || session.status === 'defeat') {
     const best = Math.max(Number(localStorage.getItem('matika-best-score') ?? 0), session.score)
     localStorage.setItem('matika-best-score', String(best))
   }
@@ -156,7 +165,8 @@ function updateBattleUi() {
   monsterTrack?.setAttribute('aria-valuenow', String(session.monsterHp))
   document.querySelector('#hero-hp-label')!.textContent = `${session.heroHp}/${session.maxHeroHp}`
   document.querySelector('#monster-hp-label')!.textContent = `${session.monsterHp}/${session.maxMonsterHp}`
-  document.querySelector('#round-label')!.textContent = `QUESTION ${session.questionNumber}`
+  document.querySelector('#round-label')!.textContent =
+    `ROUND ${session.round} · QUESTION ${session.questionNumber}`
   document.querySelector('#combo-label')!.textContent = session.combo > 1 ? `🔥 ${session.combo} d’affilée` : 'À toi de jouer'
   document.querySelector('#question')!.textContent = `${session.question.left} × ${session.question.right} = ?`
 
@@ -216,7 +226,7 @@ function submitAnswer(value: number | null) {
   if (session.status === 'playing') playTone(result.correct)
 
   if (session.status !== 'playing') {
-    playMusic(session.status)
+    playMusic(session.status === 'defeat' ? 'defeat' : 'victory')
     nextRoundId = window.setTimeout(renderBattle, 1100)
     return
   }
@@ -236,6 +246,16 @@ function drawScene(action?: 'hero-attack' | 'monster-attack') {
 function bindBattleControls() {
   document.querySelector<HTMLButtonElement>('#leave-game')?.addEventListener('click', renderSetup)
   document.querySelector<HTMLButtonElement>('#play-again')?.addEventListener('click', renderSetup)
+  document.querySelector<HTMLButtonElement>('#next-round')?.addEventListener('click', () => {
+    if (!session) return
+    advanceToRoundTwo(session)
+    renderBattle()
+    void resumeAudio().then(() => {
+      if (!soundEnabled || session?.status !== 'playing') return
+      playMusic('start')
+      startBattleMusic()
+    })
+  })
   document.querySelector<HTMLButtonElement>('#sound-toggle')?.addEventListener('click', (event) => {
     soundEnabled = !soundEnabled
     const button = event.currentTarget as HTMLButtonElement

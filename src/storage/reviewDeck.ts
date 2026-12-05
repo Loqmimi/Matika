@@ -25,7 +25,7 @@ export function loadReviewDeck(): ReviewFact[] {
     throw new Error('Les questions à réviser enregistrées sont invalides.')
   }
   const supportedFacts = deck.filter(
-    (fact) => fact.left <= 9 && fact.right <= 9,
+    (fact) => fact.left <= 9 && fact.right <= 12,
   )
   if (supportedFacts.length !== deck.length) {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(supportedFacts))

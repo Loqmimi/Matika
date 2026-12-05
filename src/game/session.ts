@@ -17,32 +17,42 @@ export interface Session {
   maxMonsterHp: number
   combo: number
   score: number
+  round: 1 | 2
   questionNumber: number
   question: Question
-  status: 'playing' | 'victory' | 'defeat'
+  status: 'playing' | 'round-won' | 'victory' | 'defeat'
   missedQuestions: Question[]
   pendingReviewQuestions: Question[]
+  pendingAdvancedReviewQuestions: Question[]
+  nextAdvancedMultiplier: number | null
   answeredSinceMistake: number
 }
 
-function makeQuestion(left: number, right: number, isReview = false): Question {
+function makeQuestion(
+  left: number,
+  right: number,
+  isReview = false,
+  maxProduct = 108,
+): Question {
   const answer = left * right
   const choices = new Set([answer])
   while (choices.size < 4) {
     const offset = Math.floor(Math.random() * 11) + 1
     const candidate = Math.random() < 0.5 ? answer + offset : answer - offset
-    const distractor = candidate > 81 || candidate < 1
-      ? answer + (candidate > 81 ? -offset : offset)
-      : candidate
+    const distractor = Math.min(maxProduct, Math.max(1, candidate))
     choices.add(distractor)
   }
   return { left, right, answer, choices: [...choices].sort(() => Math.random() - 0.5), isReview }
 }
 
-function makeRandomQuestion(tables: number[]): Question {
+function makeRandomQuestion(
+  tables: number[],
+  maxMultiplier = 9,
+  requiredMultiplier?: number,
+): Question {
   const left = tables[Math.floor(Math.random() * tables.length)]!
-  const right = Math.floor(Math.random() * 9) + 1
-  return makeQuestion(left, right)
+  const right = requiredMultiplier ?? Math.floor(Math.random() * maxMultiplier) + 1
+  return makeQuestion(left, right, false, 9 * maxMultiplier)
 }
 
 export function createSession(
@@ -54,11 +64,15 @@ export function createSession(
   if (selectedTables.length === 0) {
     throw new Error('Sélectionne au moins une table entre 2 et 9.')
   }
-  const pendingReviewQuestions = reviewFacts
-    .filter(({ left, right }) => left >= 2 && left <= 9 && right >= 1 && right <= 9)
-    .map(
-    ({ left, right }) => makeQuestion(left, right, true),
-    )
+  const selectedReviewFacts = reviewFacts.filter(
+    ({ left, right }) => selectedTables.includes(left) && right >= 1 && right <= 12,
+  )
+  const pendingReviewQuestions = selectedReviewFacts
+    .filter(({ right }) => right <= 9)
+    .map(({ left, right }) => makeQuestion(left, right, true, 81))
+  const pendingAdvancedReviewQuestions = selectedReviewFacts
+    .filter(({ right }) => right > 9)
+    .map(({ left, right }) => makeQuestion(left, right, true, 108))
   return {
     tables: selectedTables,
     timed,
@@ -68,11 +82,14 @@ export function createSession(
     maxMonsterHp: 240,
     combo: 0,
     score: 0,
+    round: 1,
     questionNumber: 1,
     question: pendingReviewQuestions.shift() ?? makeRandomQuestion(selectedTables),
     status: 'playing',
     missedQuestions: [],
     pendingReviewQuestions,
+    pendingAdvancedReviewQuestions,
+    nextAdvancedMultiplier: null,
     answeredSinceMistake: 0,
   }
 }
@@ -88,7 +105,9 @@ export function answerQuestion(
     session.score += 10 + Math.min(session.combo - 1, 10) * 2
     session.monsterHp = Math.max(0, session.monsterHp - 20)
     session.answeredSinceMistake += 1
-    if (session.monsterHp === 0) session.status = 'victory'
+    if (session.monsterHp === 0) {
+      session.status = session.round === 1 ? 'round-won' : 'victory'
+    }
   } else {
     session.combo = 0
     session.heroHp = Math.max(0, session.heroHp - 20)
@@ -103,6 +122,16 @@ export function answerQuestion(
 export function nextQuestion(session: Session): void {
   if (session.status !== 'playing') return
   session.questionNumber += 1
+  if (session.round === 2 && session.nextAdvancedMultiplier !== null) {
+    session.question = makeRandomQuestion(
+      session.tables,
+      12,
+      session.nextAdvancedMultiplier,
+    )
+    session.nextAdvancedMultiplier =
+      session.nextAdvancedMultiplier === 12 ? null : session.nextAdvancedMultiplier + 1
+    return
+  }
   if (session.missedQuestions.length > 0 && session.answeredSinceMistake >= 2) {
     session.question = session.missedQuestions.shift()!
     session.answeredSinceMistake = 0
@@ -113,5 +142,20 @@ export function nextQuestion(session: Session): void {
     session.answeredSinceMistake = 0
     return
   }
-  session.question = makeRandomQuestion(session.tables)
+  session.question = makeRandomQuestion(session.tables, session.round === 2 ? 12 : 9)
+}
+
+export function advanceToRoundTwo(session: Session): void {
+  if (session.status !== 'round-won') return
+  session.round = 2
+  session.status = 'playing'
+  session.heroHp = session.maxHeroHp
+  session.monsterHp = session.maxMonsterHp
+  session.combo = 0
+  session.questionNumber = 1
+  session.answeredSinceMistake = 0
+  session.pendingReviewQuestions.push(...session.pendingAdvancedReviewQuestions)
+  session.pendingAdvancedReviewQuestions = []
+  session.question = makeRandomQuestion(session.tables, 12, 10)
+  session.nextAdvancedMultiplier = 11
 }
