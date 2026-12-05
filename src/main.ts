@@ -8,7 +8,13 @@ import {
   type Session,
 } from './game/session'
 import { loadReviewDeck, recordReviewFact, resolveReviewFact } from './storage/reviewDeck'
-import { drawBattleScene } from './ui/battleScene'
+import {
+  playBattleAnimation,
+  preloadBattleAssets,
+  startBattleScene,
+  stopBattleScene,
+  type BattleAnimation,
+} from './ui/battleScene'
 
 const app = document.querySelector<HTMLDivElement>('#app')
 
@@ -32,6 +38,7 @@ function stopTimers() {
 
 function renderSetup() {
   stopTimers()
+  stopBattleScene()
   session = undefined
   app!.innerHTML = `
     <main class="setup-screen">
@@ -74,18 +81,34 @@ function renderSetup() {
     bestScoreElement.textContent = notes.join(' · ')
   }
 
-  document.querySelector<HTMLButtonElement>('#start-game')?.addEventListener('click', () => {
+  document.querySelector<HTMLButtonElement>('#start-game')?.addEventListener('click', async (event) => {
     const tables = Array.from(document.querySelectorAll<HTMLInputElement>('input[name="table"]:checked'))
       .map((input) => Number(input.value))
     if (tables.length === 0) {
       document.querySelector<HTMLFieldSetElement>('.table-picker')?.classList.add('has-error')
       return
     }
+    const startButton = event.currentTarget as HTMLButtonElement
+    startButton.disabled = true
+    startButton.textContent = 'Chargement des sprites…'
+    const audioReady = resumeAudio()
+    try {
+      await preloadBattleAssets()
+    } catch (error) {
+      console.error('Échec du chargement des ressources du combat.', error)
+      startButton.disabled = false
+      startButton.innerHTML = 'Commencer le combat <span aria-hidden="true">›</span>'
+      const bestScoreElement = document.querySelector<HTMLParagraphElement>('#best-score')
+      if (bestScoreElement) {
+        bestScoreElement.textContent = 'Les images du combat n’ont pas pu être chargées. Vérifie ta connexion et réessaie.'
+      }
+      return
+    }
     const timed = document.querySelector<HTMLInputElement>('#timed-mode')?.checked ?? true
     session = createSession(tables, timed, loadReviewDeck())
     soundEnabled = true
     renderBattle()
-    void resumeAudio().then(() => {
+    void audioReady.then(() => {
       if (!soundEnabled || session?.status !== 'playing') return
       playMusic('start')
       startBattleMusic()
@@ -143,7 +166,13 @@ function renderBattle() {
   `
 
   updateBattleUi()
-  drawScene()
+  const initialAnimation: BattleAnimation = session.status === 'round-won'
+    ? 'round-won'
+    : session.status === 'victory' || session.status === 'defeat'
+      ? session.status
+      : 'idle'
+  const canvas = document.querySelector<HTMLCanvasElement>('#battle-scene')
+  if (canvas) startBattleScene(canvas, initialAnimation)
   bindBattleControls()
   if (!isEnd && session.timed) startTimer()
 
@@ -222,7 +251,7 @@ function submitAnswer(value: number | null) {
     feedback.classList.toggle('is-good', result.correct)
     feedback.classList.toggle('is-bad', !result.correct)
   }
-  drawScene(result.correct ? 'hero-attack' : 'monster-attack')
+  playBattleAnimation(getBattleAnimation(session, result.correct))
   if (session.status === 'playing') playTone(result.correct)
 
   if (session.status !== 'playing') {
@@ -237,10 +266,11 @@ function submitAnswer(value: number | null) {
   }, 1150)
 }
 
-function drawScene(action?: 'hero-attack' | 'monster-attack') {
-  const canvas = document.querySelector<HTMLCanvasElement>('#battle-scene')
-  const context = canvas?.getContext('2d')
-  if (canvas && context) drawBattleScene(context, canvas.width, canvas.height, action)
+function getBattleAnimation(game: Session, correct: boolean): BattleAnimation {
+  if (game.status === 'round-won' || game.status === 'victory' || game.status === 'defeat') {
+    return game.status
+  }
+  return correct ? 'hero-attack' : 'monster-attack'
 }
 
 function bindBattleControls() {

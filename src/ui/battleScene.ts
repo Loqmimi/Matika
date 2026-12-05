@@ -1,105 +1,248 @@
-const colors = {
-  sky: '#8bd5e8',
-  farHill: '#6aa65f',
-  grass: '#79b957',
-  ground: '#76553d',
-  heroCape: '#c83e49',
-  heroClothes: '#24a69a',
-  heroSkin: '#f1bb8a',
-  heroHair: '#573729',
-  stone: '#7d8588',
-  moss: '#63924e',
-  eye: '#ffd45c',
+const spriteSheets = {
+  heroIdle: { src: '/assets/sprites/10_hero_idle.png', frames: 4 },
+  heroAttack: { src: '/assets/sprites/11_hero_attack.png', frames: 6 },
+  heroHurt: { src: '/assets/sprites/12_hero_hurt.png', frames: 3 },
+  heroVictory: { src: '/assets/sprites/13_hero_victory.png', frames: 4 },
+  heroKnockout: { src: '/assets/sprites/14_hero_ko.png', frames: 3 },
+  golemIdle: { src: '/assets/sprites/20_golem_idle.png', frames: 4 },
+  golemAttack: { src: '/assets/sprites/21_golem_attack.png', frames: 6 },
+  golemHurt: { src: '/assets/sprites/22_golem_hurt.png', frames: 3 },
+  golemDefeat: { src: '/assets/sprites/23_golem_defeat.png', frames: 5 },
+  impact: { src: '/assets/effects/30_fx_impact.png', frames: 6 },
+  sparkles: { src: '/assets/effects/31_fx_sparkles.png', frames: 4 },
+  dust: { src: '/assets/effects/32_fx_dust.png', frames: 4 },
+} as const
+
+type SpriteKey = keyof typeof spriteSheets
+export type BattleAnimation =
+  | 'idle'
+  | 'hero-attack'
+  | 'monster-attack'
+  | 'round-won'
+  | 'victory'
+  | 'defeat'
+
+interface BattleScene {
+  canvas: HTMLCanvasElement
+  animation: BattleAnimation
+  animationStartedAt: number
+  frameRequest: number
 }
 
-export function drawBattleScene(
+const spriteImages = new Map<SpriteKey, HTMLImageElement>()
+const spriteSize = 64
+const characterSize = 192
+const heroStartX = 46
+const golemStartX = 322
+let assetLoading: Promise<void> | undefined
+let activeScene: BattleScene | undefined
+
+export function preloadBattleAssets(): Promise<void> {
+  if (!assetLoading) {
+    assetLoading = Promise.all(
+      (Object.entries(spriteSheets) as [SpriteKey, (typeof spriteSheets)[SpriteKey]][])
+        .map(([key, sheet]) => new Promise<void>((resolve, reject) => {
+          const image = new Image()
+          image.onload = () => {
+            spriteImages.set(key, image)
+            resolve()
+          }
+          image.onerror = () => reject(new Error(`Impossible de charger le fichier ${sheet.src}.`))
+          image.src = sheet.src
+        })),
+    ).then(() => undefined).catch((error: unknown) => {
+      spriteImages.clear()
+      assetLoading = undefined
+      throw error
+    })
+  }
+  return assetLoading
+}
+
+export function startBattleScene(
+  canvas: HTMLCanvasElement,
+  initialAnimation: BattleAnimation = 'idle',
+): void {
+  stopBattleScene()
+  const scene: BattleScene = {
+    canvas,
+    animation: initialAnimation,
+    animationStartedAt: performance.now(),
+    frameRequest: 0,
+  }
+  activeScene = scene
+
+  const renderFrame = (now: number) => {
+    if (activeScene !== scene) return
+    const context = canvas.getContext('2d')
+    if (!context) throw new Error('Impossible de créer le contexte graphique du combat.')
+    drawBattleScene(context, canvas.width, canvas.height, scene, now)
+    scene.frameRequest = requestAnimationFrame(renderFrame)
+  }
+
+  scene.frameRequest = requestAnimationFrame(renderFrame)
+}
+
+export function playBattleAnimation(animation: BattleAnimation): void {
+  if (!activeScene) return
+  activeScene.animation = animation
+  activeScene.animationStartedAt = performance.now()
+}
+
+export function stopBattleScene(): void {
+  if (activeScene) cancelAnimationFrame(activeScene.frameRequest)
+  activeScene = undefined
+}
+
+function drawBattleScene(
   ctx: CanvasRenderingContext2D,
   width: number,
   height: number,
-  action?: 'hero-attack' | 'monster-attack',
-) {
+  scene: BattleScene,
+  now: number,
+): void {
+  const elapsed = now - scene.animationStartedAt
+  if (
+    (scene.animation === 'hero-attack' || scene.animation === 'monster-attack')
+    && elapsed >= 850
+  ) {
+    scene.animation = 'idle'
+    scene.animationStartedAt = now
+  }
+
   ctx.clearRect(0, 0, width, height)
   ctx.imageSmoothingEnabled = false
+  drawBackground(ctx, width, height)
 
-  ctx.fillStyle = colors.sky
+  const actionTime = now - scene.animationStartedAt
+  let heroX = heroStartX
+  let golemX = golemStartX
+  let heroSprite: SpriteKey = 'heroIdle'
+  let golemSprite: SpriteKey = 'golemIdle'
+  let heroFrame = Math.floor(now / 220) % spriteSheets.heroIdle.frames
+  let golemFrame = Math.floor(now / 250) % spriteSheets.golemIdle.frames
+
+  if (scene.animation === 'hero-attack') {
+    const progress = Math.min(1, actionTime / 420)
+    heroX += Math.round(progress * 78)
+    heroSprite = 'heroAttack'
+    heroFrame = Math.min(5, Math.floor(actionTime / 105))
+    if (actionTime >= 320) {
+      golemSprite = 'golemHurt'
+      golemFrame = Math.min(2, Math.floor((actionTime - 320) / 120))
+      golemX += Math.min(15, Math.round((actionTime - 320) / 24))
+      drawEffect(ctx, 'impact', Math.floor((actionTime - 320) / 75) % 6, 276, 58, 96)
+    }
+    if (actionTime >= 465) {
+      drawEffect(ctx, 'sparkles', Math.floor((actionTime - 465) / 110) % 4, 288, 45, 80)
+    }
+  } else if (scene.animation === 'monster-attack') {
+    const progress = Math.min(1, actionTime / 420)
+    golemX -= Math.round(progress * 74)
+    golemSprite = 'golemAttack'
+    golemFrame = Math.min(5, Math.floor(actionTime / 105))
+    if (actionTime >= 320) {
+      heroSprite = 'heroHurt'
+      heroFrame = Math.min(2, Math.floor((actionTime - 320) / 140))
+      heroX -= Math.min(10, Math.round((actionTime - 320) / 30))
+      drawEffect(ctx, 'impact', Math.floor((actionTime - 320) / 75) % 6, 174, 76, 88)
+    }
+    if (actionTime >= 465) {
+      drawEffect(ctx, 'dust', Math.floor((actionTime - 465) / 110) % 4, 175, 125, 88)
+    }
+  } else if (scene.animation === 'round-won' || scene.animation === 'victory') {
+    heroSprite = 'heroVictory'
+    heroFrame = Math.floor(actionTime / 190) % spriteSheets.heroVictory.frames
+    golemSprite = 'golemDefeat'
+    golemFrame = Math.min(4, Math.floor(actionTime / 170))
+    if (actionTime > 750) {
+      drawEffect(ctx, 'sparkles', Math.floor(actionTime / 140) % 4, 275, 44, 80)
+    }
+  } else if (scene.animation === 'defeat') {
+    heroSprite = 'heroKnockout'
+    heroFrame = Math.min(2, Math.floor(actionTime / 220))
+  }
+
+  drawActorShadow(ctx, heroX, height - 33, 54)
+  drawActorShadow(ctx, golemX, height - 33, 58)
+  drawSprite(ctx, heroSprite, heroFrame, heroX, 15)
+  drawSprite(ctx, golemSprite, golemFrame, golemX, 15)
+}
+
+function drawBackground(ctx: CanvasRenderingContext2D, width: number, height: number): void {
+  ctx.fillStyle = '#8bd5e8'
   ctx.fillRect(0, 0, width, height)
+
   ctx.fillStyle = '#eaf7f0'
-  ctx.fillRect(35, 38, 70, 18)
-  ctx.fillRect(55, 27, 38, 12)
-  ctx.fillRect(392, 48, 96, 16)
-  ctx.fillRect(417, 35, 44, 13)
-  ctx.fillStyle = colors.farHill
+  ctx.fillRect(42, 34, 69, 14)
+  ctx.fillRect(59, 24, 39, 12)
+  ctx.fillRect(405, 45, 93, 14)
+  ctx.fillRect(424, 34, 51, 12)
+
+  ctx.fillStyle = '#6aa65f'
   ctx.beginPath()
-  ctx.moveTo(0, 146)
-  ctx.lineTo(115, 88)
-  ctx.lineTo(208, 142)
-  ctx.lineTo(360, 82)
-  ctx.lineTo(560, 142)
-  ctx.lineTo(560, 240)
-  ctx.lineTo(0, 240)
+  ctx.moveTo(0, 150)
+  ctx.lineTo(112, 86)
+  ctx.lineTo(205, 143)
+  ctx.lineTo(357, 79)
+  ctx.lineTo(width, 143)
+  ctx.lineTo(width, height)
+  ctx.lineTo(0, height)
   ctx.fill()
-  ctx.fillStyle = colors.grass
-  ctx.fillRect(0, 164, width, 15)
-  ctx.fillStyle = colors.ground
-  ctx.fillRect(0, 179, width, height - 179)
+
+  ctx.fillStyle = '#79b957'
+  ctx.fillRect(0, 164, width, 16)
+  ctx.fillStyle = '#76553d'
+  ctx.fillRect(0, 180, width, height - 180)
   ctx.fillStyle = '#b28a5e'
   for (let x = 0; x < width; x += 38) {
     ctx.fillRect(x, 185 + (x % 3) * 3, 25, 4)
   }
-
-  const heroX = action === 'hero-attack' ? 156 : 100
-  const monsterX = action === 'monster-attack' ? 344 : 392
-  drawHero(ctx, heroX, 102)
-  drawGolem(ctx, monsterX, 102)
 }
 
-function drawHero(ctx: CanvasRenderingContext2D, x: number, y: number) {
-  ctx.fillStyle = 'rgb(35 43 42 / 25%)'
-  ctx.fillRect(x + 2, y + 67, 52, 7)
-  ctx.fillStyle = colors.heroCape
-  ctx.fillRect(x + 5, y + 26, 17, 34)
-  ctx.fillRect(x, y + 31, 12, 21)
-  ctx.fillStyle = colors.heroClothes
-  ctx.fillRect(x + 20, y + 29, 21, 29)
-  ctx.fillRect(x + 16, y + 34, 8, 17)
-  ctx.fillStyle = '#e9bd57'
-  ctx.fillRect(x + 20, y + 43, 21, 4)
-  ctx.fillStyle = colors.heroSkin
-  ctx.fillRect(x + 35, y + 33, 12, 7)
-  ctx.fillRect(x + 19, y + 9, 26, 22)
-  ctx.fillStyle = colors.heroHair
-  ctx.fillRect(x + 16, y + 6, 28, 12)
-  ctx.fillRect(x + 14, y + 13, 9, 23)
-  ctx.fillRect(x + 38, y + 13, 8, 10)
-  ctx.fillStyle = '#292a30'
-  ctx.fillRect(x + 36, y + 18, 3, 4)
-  ctx.fillStyle = '#684533'
-  ctx.fillRect(x + 20, y + 57, 8, 13)
-  ctx.fillRect(x + 34, y + 57, 8, 13)
-  ctx.fillStyle = '#dde7e9'
-  ctx.fillRect(x + 46, y + 35, 28, 4)
-  ctx.fillStyle = '#a96e3d'
-  ctx.fillRect(x + 43, y + 33, 7, 8)
+function drawSprite(
+  ctx: CanvasRenderingContext2D,
+  key: SpriteKey,
+  frame: number,
+  x: number,
+  y: number,
+): void {
+  const image = spriteImages.get(key)
+  if (!image) throw new Error(`Le sprite « ${key} » n’a pas été chargé.`)
+  ctx.drawImage(
+    image,
+    frame * spriteSize,
+    0,
+    spriteSize,
+    spriteSize,
+    x,
+    y,
+    characterSize,
+    characterSize,
+  )
 }
 
-function drawGolem(ctx: CanvasRenderingContext2D, x: number, y: number) {
+function drawEffect(
+  ctx: CanvasRenderingContext2D,
+  key: 'impact' | 'sparkles' | 'dust',
+  frame: number,
+  x: number,
+  y: number,
+  size: number,
+): void {
+  const image = spriteImages.get(key)
+  if (!image) throw new Error(`L’effet « ${key} » n’a pas été chargé.`)
+  ctx.drawImage(image, frame * spriteSize, 0, spriteSize, spriteSize, x, y, size, size)
+}
+
+function drawActorShadow(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  radius: number,
+): void {
   ctx.fillStyle = 'rgb(35 43 42 / 25%)'
-  ctx.fillRect(x + 1, y + 68, 61, 8)
-  ctx.fillStyle = colors.stone
-  ctx.fillRect(x + 13, y + 18, 42, 42)
-  ctx.fillRect(x + 4, y + 25, 18, 23)
-  ctx.fillRect(x + 47, y + 25, 20, 23)
-  ctx.fillRect(x + 20, y + 56, 13, 13)
-  ctx.fillRect(x + 42, y + 56, 13, 13)
-  ctx.fillStyle = colors.moss
-  ctx.fillRect(x + 15, y + 17, 15, 10)
-  ctx.fillRect(x + 43, y + 37, 12, 14)
-  ctx.fillRect(x + 6, y + 25, 10, 7)
-  ctx.fillStyle = '#626b70'
-  ctx.fillRect(x + 19, y + 4, 33, 21)
-  ctx.fillStyle = colors.eye
-  ctx.fillRect(x + 25, y + 13, 6, 6)
-  ctx.fillRect(x + 40, y + 13, 6, 6)
-  ctx.fillStyle = '#373c3d'
-  ctx.fillRect(x + 29, y + 22, 14, 4)
+  ctx.beginPath()
+  ctx.ellipse(x + characterSize / 2, y, radius, 10, 0, 0, Math.PI * 2)
+  ctx.fill()
 }
