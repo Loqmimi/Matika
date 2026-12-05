@@ -1,6 +1,7 @@
 import './styles/base.css'
 import './styles/app.css'
 import { createSession, answerQuestion, nextQuestion, type Session } from './game/session'
+import { loadReviewDeck, recordReviewFact, resolveReviewFact } from './storage/reviewDeck'
 import { drawBattleScene } from './ui/battleScene'
 
 const app = document.querySelector<HTMLDivElement>('#app')
@@ -9,7 +10,7 @@ if (!app) {
   throw new Error('Élément racine #app introuvable.')
 }
 
-const ROUND_SECONDS = 9
+const ROUND_SECONDS = 7
 let session: Session | undefined
 let timerId: number | undefined
 let nextRoundId: number | undefined
@@ -46,7 +47,7 @@ function renderSetup() {
         <label class="timer-choice">
           <input id="timed-mode" type="checkbox" checked>
           <span class="toggle-indicator" aria-hidden="true"></span>
-          <span><strong>Défi chrono</strong><small>9 secondes par question</small></span>
+          <span><strong>Défi chrono</strong><small>7 secondes par question</small></span>
         </label>
         <button class="primary-button" id="start-game" type="button">Commencer le combat <span aria-hidden="true">›</span></button>
         <p class="best-score" id="best-score"></p>
@@ -55,9 +56,15 @@ function renderSetup() {
   `
 
   const bestScore = Number(localStorage.getItem('matika-best-score') ?? 0)
+  const reviewCount = loadReviewDeck().length
   const bestScoreElement = document.querySelector<HTMLParagraphElement>('#best-score')
-  if (bestScoreElement && bestScore > 0) {
-    bestScoreElement.textContent = `Meilleur score : ${bestScore} points`
+  if (bestScoreElement) {
+    const notes = []
+    if (bestScore > 0) notes.push(`Meilleur score : ${bestScore} points`)
+    if (reviewCount > 0) {
+      notes.push(`${reviewCount} question${reviewCount === 1 ? '' : 's'} à revoir de la partie précédente`)
+    }
+    bestScoreElement.textContent = notes.join(' · ')
   }
 
   document.querySelector<HTMLButtonElement>('#start-game')?.addEventListener('click', () => {
@@ -68,7 +75,7 @@ function renderSetup() {
       return
     }
     const timed = document.querySelector<HTMLInputElement>('#timed-mode')?.checked ?? true
-    session = createSession(tables, timed)
+    session = createSession(tables, timed, loadReviewDeck())
     soundEnabled = true
     renderBattle()
     playMusic('start')
@@ -91,11 +98,11 @@ function renderBattle() {
         <div class="combatants">
           <div class="health-panel hero-health">
             <div class="health-label"><span>TESSNYM</span><span id="hero-hp-label"></span></div>
-            <div class="health-track" role="meter" aria-label="Vie de Tessnym" aria-valuemin="0" aria-valuemax="100"><span id="hero-hp"></span></div>
+            <div class="health-track" role="meter" aria-label="Vie de Tessnym" aria-valuemin="0" aria-valuemax="${session.maxHeroHp}"><span id="hero-hp"></span></div>
           </div>
           <div class="health-panel monster-health">
             <div class="health-label"><span>GOLEM</span><span id="monster-hp-label"></span></div>
-            <div class="health-track" role="meter" aria-label="Vie du golem" aria-valuemin="0" aria-valuemax="120"><span id="monster-hp"></span></div>
+            <div class="health-track" role="meter" aria-label="Vie du golem" aria-valuemin="0" aria-valuemax="${session.maxMonsterHp}"><span id="monster-hp"></span></div>
           </div>
         </div>
       </section>
@@ -138,12 +145,12 @@ function updateBattleUi() {
   const monsterBar = document.querySelector<HTMLSpanElement>('#monster-hp')
   const heroTrack = heroBar?.parentElement
   const monsterTrack = monsterBar?.parentElement
-  if (heroBar) heroBar.style.width = `${Math.max(0, session.heroHp)}%`
-  if (monsterBar) monsterBar.style.width = `${Math.max(0, (session.monsterHp / 120) * 100)}%`
+  if (heroBar) heroBar.style.width = `${Math.max(0, (session.heroHp / session.maxHeroHp) * 100)}%`
+  if (monsterBar) monsterBar.style.width = `${Math.max(0, (session.monsterHp / session.maxMonsterHp) * 100)}%`
   heroTrack?.setAttribute('aria-valuenow', String(session.heroHp))
   monsterTrack?.setAttribute('aria-valuenow', String(session.monsterHp))
-  document.querySelector('#hero-hp-label')!.textContent = `${session.heroHp}/100`
-  document.querySelector('#monster-hp-label')!.textContent = `${session.monsterHp}/120`
+  document.querySelector('#hero-hp-label')!.textContent = `${session.heroHp}/${session.maxHeroHp}`
+  document.querySelector('#monster-hp-label')!.textContent = `${session.monsterHp}/${session.maxMonsterHp}`
   document.querySelector('#round-label')!.textContent = `QUESTION ${session.questionNumber}`
   document.querySelector('#combo-label')!.textContent = session.combo > 1 ? `🔥 ${session.combo} d’affilée` : 'À toi de jouer'
   document.querySelector('#question')!.textContent = `${session.question.left} × ${session.question.right} = ?`
@@ -178,6 +185,12 @@ function submitAnswer(value: number | null) {
   if (!session || session.status !== 'playing') return
   window.clearInterval(timerId)
   const result = answerQuestion(session, value)
+  if (result.correct && session.question.isReview) {
+    resolveReviewFact(session.question)
+  } else if (!result.correct) {
+    recordReviewFact(session.question)
+  }
+  updateBattleUi()
   const buttons = document.querySelectorAll<HTMLButtonElement>('.answer-button')
   buttons.forEach((button) => {
     button.disabled = true
@@ -194,9 +207,8 @@ function submitAnswer(value: number | null) {
     feedback.classList.toggle('is-good', result.correct)
     feedback.classList.toggle('is-bad', !result.correct)
   }
-  updateBattleUi()
   drawScene(result.correct ? 'hero-attack' : 'monster-attack')
-  playTone(result.correct)
+  if (session.status === 'playing') playTone(result.correct)
 
   if (session.status !== 'playing') {
     playMusic(session.status)
@@ -245,19 +257,19 @@ function playMusic(theme: 'start' | 'victory' | 'defeat') {
   type Note = readonly [midi: number | null, eighths: number]
   const tracks: Record<typeof theme, { melody: Note[]; chords: number[][] }> = {
     start: {
-      melody: [[62,2],[66,2],[69,2],[74,2],[69,2],[74,2],[78,2],[81,2],[78,2],[74,2],[69,2],[66,2],[69,2],[74,2],[78,2],[81,2]],
-      chords: [[50,54,57],[45,49,52],[47,50,54],[43,47,50]],
+      melody: [[60,1],[64,1],[67,1],[72,2],[67,1],[69,1],[72,1]],
+      chords: [[48,52,55]],
     },
     victory: {
-      melody: [[72,2],[76,2],[79,2],[84,3],[83,1],[84,2],[79,2],[76,2],[72,2],[74,2],[76,2],[79,2],[84,2],[88,3],[86,1],[84,2]],
-      chords: [[48,52,55],[53,57,60],[55,59,62],[48,52,55]],
+      melody: [[64,1],[67,1],[72,2],[76,1],[74,1],[72,1],[76,1]],
+      chords: [[48,52,55]],
     },
     defeat: {
-      melody: [[69,2],[67,2],[64,2],[62,2],[64,2],[62,2],[60,2],[57,2],[60,2],[57,2],[55,2],[52,2],[55,2],[52,2],[50,2],[45,2]],
-      chords: [[45,48,52],[43,47,50],[41,45,48],[45,48,52]],
+      melody: [[64,1],[62,1],[60,2],[57,1],[60,1],[57,1],[52,1]],
+      chords: [[45,48,52]],
     },
   }
-  const beat = 60 / 132
+  const beat = 60 / 144
   const eighth = beat / 2
   const startAt = audioContext.currentTime + 0.04
 
@@ -275,7 +287,7 @@ function playMusic(theme: 'start' | 'victory' | 'defeat') {
     oscillator.type = waveform
     oscillator.frequency.setValueAtTime(440 * 2 ** ((midi - 69) / 12), at)
     filter.type = 'lowpass'
-    filter.frequency.setValueAtTime(waveform === 'square' ? 2600 : 4000, at)
+    filter.frequency.setValueAtTime(1700, at)
     filter.Q.setValueAtTime(0.6, at)
     gain.gain.setValueAtTime(0.0001, at)
     gain.gain.linearRampToValueAtTime(volume, at + 0.025)
@@ -295,19 +307,18 @@ function playMusic(theme: 'start' | 'victory' | 'defeat') {
     if (midi !== null) {
       const at = startAt + slot * eighth
       const duration = eighths * eighth * 0.88
-      playNote(midi, at, duration, 'triangle', 0.075)
-      playNote(midi, at, duration, 'square', 0.018)
+      playNote(midi, at, duration, 'triangle', 0.03)
     }
     slot += eighths
   }
 
-  const chordDuration = beat * 1.7
+  const chordDuration = beat * 1.5
   tracks[theme].chords.forEach((chord, bar) => {
     const barStart = startAt + bar * beat * 4
-    chord.forEach((midi) => playNote(midi, barStart, chordDuration, 'triangle', 0.018))
+    chord.forEach((midi) => playNote(midi, barStart, chordDuration, 'triangle', 0.009))
     for (let beatIndex = 0; beatIndex < 4; beatIndex += 1) {
       const bassAt = barStart + beatIndex * beat
-      playNote(chord[0]! - 12, bassAt, beat * 0.72, 'triangle', 0.055)
+      playNote(chord[0]! - 12, bassAt, beat * 0.72, 'triangle', 0.022)
     }
   })
 }
@@ -319,15 +330,15 @@ function playTone(correct: boolean) {
   const oscillator = audioContext.createOscillator()
   const gain = audioContext.createGain()
   const now = audioContext.currentTime
-  oscillator.type = 'square'
-  oscillator.frequency.setValueAtTime(correct ? 660 : 190, now)
-  oscillator.frequency.exponentialRampToValueAtTime(correct ? 880 : 120, now + 0.12)
-  gain.gain.setValueAtTime(0.08, now)
-  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14)
+  oscillator.type = 'triangle'
+  oscillator.frequency.setValueAtTime(correct ? 523 : 165, now)
+  oscillator.frequency.exponentialRampToValueAtTime(correct ? 659 : 131, now + 0.1)
+  gain.gain.setValueAtTime(0.035, now)
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11)
   oscillator.connect(gain)
   gain.connect(audioContext.destination)
   oscillator.start(now)
-  oscillator.stop(now + 0.15)
+  oscillator.stop(now + 0.12)
 }
 
 renderSetup()

@@ -2,6 +2,12 @@
 
 Mini-jeu web de révision des tables de multiplication, conçu pour mobile, tablette et ordinateur.
 
+## Jouer
+
+Choisis les tables puis réponds aux questions à quatre choix. Le mode chrono laisse 7 secondes par question; les erreurs sont sauvegardées dans `localStorage` et reproposées lors d’une prochaine partie jusqu’à ce qu’elles soient réussies. Une partie comporte 12 bonnes réponses pour gagner; Tessnym peut encaisser jusqu’à 8 erreurs. Le meilleur score est également conservé localement.
+
+Des jingles chiptune originaux et courts accompagnent le début et la fin du combat. Le bouton Son permet de les couper.
+
 ## Démarrer en local
 
 ```sh
@@ -23,10 +29,10 @@ public/
 └── assets/
     ├── backgrounds/  # Décors de jeu
     ├── effects/      # Effets d’attaque et de réaction
-    └── sprites/      # Héroïne et monstres
+    └── sprites/      # Tessnym et les monstres
 src/
 ├── game/             # Questions, règles du combat, minuteur et répétition
-├── storage/          # Sauvegarde locale de la progression
+├── storage/          # Meilleur score et questions à revoir
 ├── styles/           # Styles globaux et styles d’écran
 ├── ui/               # Écrans et composants d’interface
 └── main.ts           # Point d’entrée de l’application
