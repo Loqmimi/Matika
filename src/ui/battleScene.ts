@@ -267,20 +267,31 @@ function drawSprite(
   const image = spriteImages.get(key)
   const geometry = spriteFrameGeometry.get(key)?.[frame]
   if (!image || !geometry) throw new Error(`Le sprite « ${key} » n’a pas été chargé correctement.`)
-  const x = Math.round(footAnchorX - geometry.footAnchorX * spriteScale)
+  const mirrored = key.startsWith('golem')
+  const x = Math.round(mirrored
+    ? footAnchorX + geometry.footAnchorX * spriteScale - characterSize
+    : footAnchorX - geometry.footAnchorX * spriteScale)
   const y = groundY - (geometry.bottom + 1) * spriteScale
   const { x: sourceX, width: sourceWidth } = getFrameCrop(key, image, frame)
-  ctx.drawImage(
-    image,
-    sourceX,
-    0,
-    sourceWidth,
-    image.naturalHeight,
-    x,
-    y,
-    characterSize,
-    characterSize,
-  )
+  ctx.save()
+  if (mirrored) {
+    ctx.translate(x + characterSize, y)
+    ctx.scale(-1, 1)
+    ctx.drawImage(image, sourceX, 0, sourceWidth, image.naturalHeight, 0, 0, characterSize, characterSize)
+  } else {
+    ctx.drawImage(
+      image,
+      sourceX,
+      0,
+      sourceWidth,
+      image.naturalHeight,
+      x,
+      y,
+      characterSize,
+      characterSize,
+    )
+  }
+  ctx.restore()
 }
 
 function drawEffect(
