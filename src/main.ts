@@ -126,6 +126,9 @@ function renderBattle() {
   stopTimers()
   const isEnd = session.status !== 'playing'
   const isRoundWon = session.status === 'round-won'
+  const savedBestScore = Number(localStorage.getItem('matika-best-score') ?? 0)
+  const bestScore = Number.isFinite(savedBestScore) ? savedBestScore : 0
+  const isNewRecord = session.status === 'victory' && session.score > bestScore
   app!.innerHTML = `
     <main class="game-screen">
       <header class="game-header">
@@ -158,9 +161,10 @@ function renderBattle() {
       </section>
       <button class="sound-button" id="sound-toggle" type="button" aria-pressed="${soundEnabled}">${soundEnabled ? 'Son activé' : 'Son désactivé'}</button>
       ${isEnd ? `<div class="result-overlay" role="dialog" aria-modal="true" aria-labelledby="result-title">
+        ${isNewRecord ? renderConfetti() : ''}
         <section class="result-card">
-          <p class="eyebrow">${isRoundWon ? 'Premier duel remporté !' : session.status === 'victory' ? 'Quel talent !' : 'Courage, aventurier·ère !'}</p>
-          <h2 id="result-title">${isRoundWon ? 'ROUND 1 GAGNÉ !' : session.status === 'victory' ? 'Victoire finale !' : 'Fin du combat'}</h2>
+          <p class="eyebrow">${isRoundWon ? 'Premier duel remporté !' : isNewRecord ? 'Nouveau record !' : session.status === 'victory' ? 'Quel talent !' : 'Courage, aventurier·ère !'}</p>
+          <h2 id="result-title">${isRoundWon ? 'ROUND 1 GAGNÉ !' : session.status === 'victory' ? 'Victoire de Tessnym !' : 'Fin du combat'}</h2>
           <p>${isRoundWon
             ? 'Le round 2 t’attend avec les multiplicateurs jusqu’à 12 !'
             : `Tu as obtenu ${session.score} points.`}</p>
@@ -182,9 +186,23 @@ function renderBattle() {
   if (!isEnd && session.timed) startTimer()
 
   if (session.status === 'victory' || session.status === 'defeat') {
-    const best = Math.max(Number(localStorage.getItem('matika-best-score') ?? 0), session.score)
+    const best = Math.max(bestScore, session.score)
     localStorage.setItem('matika-best-score', String(best))
   }
+}
+
+function renderConfetti(): string {
+  const colors = ['#f2b84b', '#e27b58', '#168a83', '#8ccf73', '#9b7ede']
+  const pieces = Array.from({ length: 40 }, (_, index) => {
+    const left = (index * 37) % 100
+    const delay = ((index * 7) % 12) * 0.08
+    const duration = 2.4 + (index % 4) * 0.25
+    const drift = ((index * 41) % 121) - 60
+    const rotation = (index * 67) % 360
+    const color = colors[index % colors.length]!
+    return `<span class="confetti-piece" style="--confetti-x:${left}%;--confetti-delay:${delay}s;--confetti-duration:${duration}s;--confetti-drift:${drift}px;--confetti-rotation:${rotation}deg;--confetti-color:${color}"></span>`
+  }).join('')
+  return `<div class="confetti" aria-hidden="true">${pieces}</div>`
 }
 
 function updateBattleUi() {
