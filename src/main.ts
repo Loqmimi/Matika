@@ -436,34 +436,104 @@ function startBattleMusic() {
   audioContext ??= new AudioContext()
   if (audioContext.state !== 'running') return
 
-  const phrases = [
-    { melody: [60, 64, 67, 72, 67, 64, 62, 64], chord: [48, 52, 55], bass: [48, 55, 43, 55] },
-    { melody: [60, 64, 69, 72, 69, 64, 62, 60], chord: [45, 49, 52], bass: [45, 52, 40, 52] },
-    { melody: [59, 62, 67, 71, 67, 62, 59, 62], chord: [43, 47, 50], bass: [43, 50, 38, 50] },
-    { melody: [60, 64, 67, 72, 69, 67, 64, 60], chord: [48, 52, 55], bass: [48, 55, 43, 48] },
+  type Bar = {
+    chord: number[]
+    melody: (number | null)[]
+    counter: (number | null)[]
+    arpeggio: number[]
+    bass: number[]
+  }
+  const bars: Bar[] = [
+    {
+      chord: [60, 64, 67, 71],
+      melody: [72, null, 76, 79, 81, null, 79, 76],
+      counter: [null, 67, null, 69, null, 71, null, 69],
+      arpeggio: [60, 67, 64, 71, 67, 64, 60, 64],
+      bass: [48, 55, 52, 55],
+    },
+    {
+      chord: [59, 62, 67, 69],
+      melody: [74, 79, null, 81, 79, 76, null, 74],
+      counter: [null, 62, null, 67, null, 69, null, 67],
+      arpeggio: [59, 67, 62, 69, 67, 62, 59, 62],
+      bass: [43, 50, 47, 50],
+    },
+    {
+      chord: [57, 60, 64, 67],
+      melody: [72, 76, 79, 81, null, 84, 81, 79],
+      counter: [null, 60, null, 64, null, 67, null, 64],
+      arpeggio: [57, 64, 60, 67, 64, 60, 57, 60],
+      bass: [45, 52, 48, 52],
+    },
+    {
+      chord: [57, 60, 64, 65],
+      melody: [77, 76, 72, null, 69, 72, 76, null],
+      counter: [null, 60, null, 64, null, 65, null, 64],
+      arpeggio: [57, 65, 60, 64, 65, 60, 57, 60],
+      bass: [41, 48, 45, 48],
+    },
+    {
+      chord: [60, 64, 67, 71],
+      melody: [76, 79, 84, null, 83, 84, 79, 76],
+      counter: [null, 71, null, 67, null, 71, null, 67],
+      arpeggio: [60, 67, 71, 64, 67, 71, 64, 60],
+      bass: [48, 55, 52, 55],
+    },
+    {
+      chord: [59, 62, 67, 69],
+      melody: [74, 79, 83, 81, 79, null, 76, 74],
+      counter: [null, 69, null, 67, null, 62, null, 67],
+      arpeggio: [59, 67, 69, 62, 67, 69, 62, 59],
+      bass: [43, 50, 47, 50],
+    },
+    {
+      chord: [57, 60, 64, 67],
+      melody: [72, 79, 84, 81, 79, 76, 72, null],
+      counter: [null, 67, null, 64, null, 60, null, 64],
+      arpeggio: [57, 64, 67, 60, 64, 67, 60, 57],
+      bass: [45, 52, 48, 52],
+    },
+    {
+      chord: [57, 60, 64, 65],
+      melody: [69, 72, 77, null, 76, 72, 69, 72],
+      counter: [null, 65, null, 64, null, 60, null, 64],
+      arpeggio: [57, 65, 64, 60, 65, 64, 60, 57],
+      bass: [41, 48, 45, 48],
+    },
   ]
-  const beat = 60 / 108
+  const beat = 60 / 112
   const eighth = beat / 2
-  let phraseIndex = 0
+  const barDuration = beat * 4
+  let barIndex = 0
 
-  const playPhrase = () => {
+  const playBar = () => {
     if (!audioContext || !soundEnabled) return
-    const phrase = phrases[phraseIndex % phrases.length]!
+    const bar = bars[barIndex % bars.length]!
     const startAt = audioContext.currentTime + 0.04
-    phrase.melody.forEach((midi, index) => {
-      scheduleMusicNote(midi, startAt + index * eighth, eighth * 0.72, 'triangle', 0.052)
+    bar.chord.forEach((midi) => {
+      scheduleMusicNote(midi, startAt, barDuration * 0.92, 'triangle', 0.012)
     })
-    phrase.chord.forEach((midi) => {
-      scheduleMusicNote(midi, startAt, beat * 1.8, 'triangle', 0.014)
+    bar.melody.forEach((midi, step) => {
+      if (midi !== null) {
+        scheduleMusicNote(midi, startAt + step * eighth, eighth * 0.84, 'square', 0.045)
+      }
     })
-    phrase.bass.forEach((midi, index) => {
-      scheduleMusicNote(midi - 12, startAt + index * beat, beat * 0.65, 'triangle', 0.04)
+    bar.counter.forEach((midi, step) => {
+      if (midi !== null) {
+        scheduleMusicNote(midi, startAt + step * eighth, eighth * 0.8, 'triangle', 0.022)
+      }
     })
-    phraseIndex += 1
+    bar.arpeggio.forEach((midi, step) => {
+      scheduleMusicNote(midi, startAt + step * eighth, eighth * 0.6, 'sine', 0.014)
+    })
+    bar.bass.forEach((midi, index) => {
+      scheduleMusicNote(midi - 12, startAt + index * beat, beat * 0.78, 'triangle', 0.038)
+    })
+    barIndex += 1
   }
 
-  playPhrase()
-  musicLoopId = window.setInterval(playPhrase, beat * 4 * 1000)
+  playBar()
+  musicLoopId = window.setInterval(playBar, barDuration * 1000)
 }
 
 function resumeAudio(): Promise<AudioContext> {
