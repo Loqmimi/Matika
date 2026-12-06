@@ -34,6 +34,7 @@ let nextRoundId: number | undefined
 let soundEnabled = false
 let audioContext: AudioContext | undefined
 const musicOscillators = new Set<OscillatorNode>()
+const musicNoiseSources = new Set<AudioBufferSourceNode>()
 let musicLoopId: number | undefined
 
 function stopTimers() {
@@ -349,6 +350,10 @@ function stopMusic() {
     oscillator.stop()
   }
   musicOscillators.clear()
+  for (const source of musicNoiseSources) {
+    source.stop()
+  }
+  musicNoiseSources.clear()
 }
 
 function playMusic(theme: 'start' | 'victory' | 'final-victory' | 'defeat') {
@@ -431,6 +436,52 @@ function scheduleMusicNote(
   oscillator.stop(at + duration + 0.01)
 }
 
+function scheduleMusicKick(at: number): void {
+  if (!audioContext) return
+  const oscillator = audioContext.createOscillator()
+  const gain = audioContext.createGain()
+  oscillator.type = 'sine'
+  oscillator.frequency.setValueAtTime(110, at)
+  oscillator.frequency.exponentialRampToValueAtTime(42, at + 0.14)
+  gain.gain.setValueAtTime(0.0001, at)
+  gain.gain.linearRampToValueAtTime(0.09, at + 0.005)
+  gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.16)
+  oscillator.connect(gain)
+  gain.connect(audioContext.destination)
+  oscillator.onended = () => musicOscillators.delete(oscillator)
+  musicOscillators.add(oscillator)
+  oscillator.start(at)
+  oscillator.stop(at + 0.17)
+}
+
+function scheduleMusicNoise(at: number, kind: 'snare' | 'hat'): void {
+  if (!audioContext) return
+  const duration = kind === 'snare' ? 0.14 : 0.045
+  const sampleRate = audioContext.sampleRate
+  const buffer = audioContext.createBuffer(1, Math.ceil(sampleRate * duration), sampleRate)
+  const samples = buffer.getChannelData(0)
+  for (let index = 0; index < samples.length; index += 1) {
+    samples[index] = (Math.random() * 2 - 1) * (1 - index / samples.length)
+  }
+
+  const source = audioContext.createBufferSource()
+  const filter = audioContext.createBiquadFilter()
+  const gain = audioContext.createGain()
+  source.buffer = buffer
+  filter.type = 'highpass'
+  filter.frequency.setValueAtTime(kind === 'snare' ? 1500 : 6500, at)
+  gain.gain.setValueAtTime(0.0001, at)
+  gain.gain.linearRampToValueAtTime(kind === 'snare' ? 0.038 : 0.012, at + 0.004)
+  gain.gain.exponentialRampToValueAtTime(0.0001, at + duration)
+  source.connect(filter)
+  filter.connect(gain)
+  gain.connect(audioContext.destination)
+  source.onended = () => musicNoiseSources.delete(source)
+  musicNoiseSources.add(source)
+  source.start(at)
+  source.stop(at + duration + 0.01)
+}
+
 function startBattleMusic() {
   if (!soundEnabled || musicLoopId !== undefined) return
   audioContext ??= new AudioContext()
@@ -445,63 +496,63 @@ function startBattleMusic() {
   }
   const bars: Bar[] = [
     {
-      chord: [60, 64, 67, 71],
-      melody: [72, null, 76, 79, 81, null, 79, 76],
-      counter: [null, 67, null, 69, null, 71, null, 69],
-      arpeggio: [60, 67, 64, 71, 67, 64, 60, 64],
+      chord: [62, 65, 69, 72],
+      melody: [74, null, 69, 74, 77, null, 76, 74],
+      counter: [null, 65, null, 69, null, 72, null, 69],
+      arpeggio: [62, 69, 65, 72, 69, 65, 62, 65],
+      bass: [50, 57, 53, 57],
+    },
+    {
+      chord: [58, 62, 65, 69],
+      melody: [77, 74, 77, null, 81, 79, 77, 74],
+      counter: [null, 62, null, 65, null, 69, null, 65],
+      arpeggio: [58, 65, 62, 69, 65, 62, 58, 62],
+      bass: [46, 53, 50, 53],
+    },
+    {
+      chord: [60, 64, 67, 70],
+      melody: [72, 76, null, 79, 77, 76, 74, 72],
+      counter: [null, 64, null, 67, null, 70, null, 67],
+      arpeggio: [60, 67, 64, 70, 67, 64, 60, 64],
       bass: [48, 55, 52, 55],
     },
     {
-      chord: [59, 62, 67, 69],
-      melody: [74, 79, null, 81, 79, 76, null, 74],
-      counter: [null, 62, null, 67, null, 69, null, 67],
-      arpeggio: [59, 67, 62, 69, 67, 62, 59, 62],
-      bass: [43, 50, 47, 50],
+      chord: [57, 61, 64, 67],
+      melody: [73, 76, 79, 81, null, 79, 76, 73],
+      counter: [null, 61, null, 64, null, 67, null, 64],
+      arpeggio: [57, 64, 61, 67, 64, 61, 57, 61],
+      bass: [45, 52, 49, 52],
     },
     {
-      chord: [57, 60, 64, 67],
-      melody: [72, 76, 79, 81, null, 84, 81, 79],
-      counter: [null, 60, null, 64, null, 67, null, 64],
-      arpeggio: [57, 64, 60, 67, 64, 60, 57, 60],
-      bass: [45, 52, 48, 52],
+      chord: [62, 65, 69, 72],
+      melody: [69, 74, 77, 81, 79, 77, 74, null],
+      counter: [null, 69, null, 65, null, 72, null, 69],
+      arpeggio: [62, 69, 72, 65, 69, 72, 65, 62],
+      bass: [50, 57, 53, 57],
     },
     {
-      chord: [57, 60, 64, 65],
-      melody: [77, 76, 72, null, 69, 72, 76, null],
-      counter: [null, 60, null, 64, null, 65, null, 64],
-      arpeggio: [57, 65, 60, 64, 65, 60, 57, 60],
-      bass: [41, 48, 45, 48],
+      chord: [58, 62, 65, 68],
+      melody: [70, 74, null, 77, 81, 79, 77, 74],
+      counter: [null, 68, null, 65, null, 62, null, 65],
+      arpeggio: [58, 65, 68, 62, 65, 68, 62, 58],
+      bass: [46, 53, 50, 53],
     },
     {
-      chord: [60, 64, 67, 71],
-      melody: [76, 79, 84, null, 83, 84, 79, 76],
-      counter: [null, 71, null, 67, null, 71, null, 67],
-      arpeggio: [60, 67, 71, 64, 67, 71, 64, 60],
-      bass: [48, 55, 52, 55],
+      chord: [57, 61, 64, 67],
+      melody: [73, 76, 79, 81, 84, 81, 79, 76],
+      counter: [null, 67, null, 64, null, 61, null, 64],
+      arpeggio: [57, 64, 67, 61, 64, 67, 61, 57],
+      bass: [45, 52, 49, 52],
     },
     {
-      chord: [59, 62, 67, 69],
-      melody: [74, 79, 83, 81, 79, null, 76, 74],
-      counter: [null, 69, null, 67, null, 62, null, 67],
-      arpeggio: [59, 67, 69, 62, 67, 69, 62, 59],
-      bass: [43, 50, 47, 50],
-    },
-    {
-      chord: [57, 60, 64, 67],
-      melody: [72, 79, 84, 81, 79, 76, 72, null],
-      counter: [null, 67, null, 64, null, 60, null, 64],
-      arpeggio: [57, 64, 67, 60, 64, 67, 60, 57],
-      bass: [45, 52, 48, 52],
-    },
-    {
-      chord: [57, 60, 64, 65],
-      melody: [69, 72, 77, null, 76, 72, 69, 72],
-      counter: [null, 65, null, 64, null, 60, null, 64],
-      arpeggio: [57, 65, 64, 60, 65, 64, 60, 57],
-      bass: [41, 48, 45, 48],
+      chord: [62, 65, 69, 74],
+      melody: [74, 77, 81, 79, 77, 74, 69, 74],
+      counter: [null, 69, null, 65, null, 62, null, 65],
+      arpeggio: [62, 69, 65, 74, 69, 65, 62, 69],
+      bass: [50, 57, 53, 50],
     },
   ]
-  const beat = 60 / 112
+  const beat = 60 / 124
   const eighth = beat / 2
   const barDuration = beat * 4
   let barIndex = 0
@@ -511,24 +562,32 @@ function startBattleMusic() {
     const bar = bars[barIndex % bars.length]!
     const startAt = audioContext.currentTime + 0.04
     bar.chord.forEach((midi) => {
-      scheduleMusicNote(midi, startAt, barDuration * 0.92, 'triangle', 0.012)
+      scheduleMusicNote(midi, startAt, barDuration * 0.92, 'triangle', 0.014)
     })
     bar.melody.forEach((midi, step) => {
       if (midi !== null) {
-        scheduleMusicNote(midi, startAt + step * eighth, eighth * 0.84, 'square', 0.045)
+        scheduleMusicNote(midi, startAt + step * eighth, eighth * 0.84, 'sawtooth', 0.032)
       }
     })
     bar.counter.forEach((midi, step) => {
       if (midi !== null) {
-        scheduleMusicNote(midi, startAt + step * eighth, eighth * 0.8, 'triangle', 0.022)
+        scheduleMusicNote(midi, startAt + step * eighth, eighth * 0.8, 'square', 0.014)
       }
     })
     bar.arpeggio.forEach((midi, step) => {
-      scheduleMusicNote(midi, startAt + step * eighth, eighth * 0.6, 'sine', 0.014)
+      scheduleMusicNote(midi, startAt + step * eighth, eighth * 0.58, 'triangle', 0.012)
     })
     bar.bass.forEach((midi, index) => {
-      scheduleMusicNote(midi - 12, startAt + index * beat, beat * 0.78, 'triangle', 0.038)
+      scheduleMusicNote(midi - 12, startAt + index * beat, beat * 0.78, 'triangle', 0.045)
     })
+    scheduleMusicKick(startAt)
+    scheduleMusicNoise(startAt + beat, 'snare')
+    scheduleMusicKick(startAt + beat * 2)
+    scheduleMusicNoise(startAt + beat * 3, 'snare')
+    for (const step of [1, 3, 5, 7]) {
+      scheduleMusicNoise(startAt + step * eighth, 'hat')
+    }
+    if (barIndex % 4 === 3) scheduleMusicKick(startAt + beat * 3.5)
     barIndex += 1
   }
 
