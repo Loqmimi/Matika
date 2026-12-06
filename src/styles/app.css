@@ -289,16 +289,36 @@ p {
 }
 
 .health-label {
-  display: flex;
-  justify-content: space-between;
-  gap: 4px;
-  margin-bottom: 5px;
-  font-size: 0.67rem;
+  position: relative;
+  display: grid;
+  min-height: 34px;
+  place-items: center;
+  margin-bottom: 7px;
   font-weight: 1000;
 }
 
+.health-label span:first-child {
+  padding: 5px 12px;
+  border: 2px solid #17263b;
+  border-radius: 999px;
+  background: #d8f0df;
+  box-shadow: 2px 2px 0 #17263b;
+  color: #17263b;
+  font-size: 0.85rem;
+  letter-spacing: 0.1em;
+  line-height: 1;
+  text-shadow: 0 1px 0 #fffdf7;
+}
+
+.monster-health .health-label span:first-child {
+  background: #f7d8c8;
+}
+
 .health-label span:last-child {
+  position: absolute;
+  right: 0;
   color: #657185;
+  font-size: 0.62rem;
   font-variant-numeric: tabular-nums;
 }
 
@@ -519,8 +539,8 @@ p {
     padding-left: 10px;
   }
 
-  .health-label {
-    font-size: 0.6rem;
+  .health-label span:last-child {
+    font-size: 0.58rem;
   }
 
   .quiz-card {
