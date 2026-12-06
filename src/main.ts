@@ -237,9 +237,9 @@ function updateBattleUi() {
   document.querySelector('#question')!.textContent = `${session.question.left} × ${session.question.right} = ?`
 
   const grid = document.querySelector<HTMLDivElement>('#answer-grid')!
-  grid.innerHTML = session.question.choices.map((choice, index) => `
-    <button class="answer-button" type="button" data-answer="${choice}" aria-label="Réponse ${index + 1} : ${choice}">
-      <span class="answer-key">${index + 1}</span>${choice}
+  grid.innerHTML = session.question.choices.map((choice) => `
+    <button class="answer-button" type="button" data-answer="${choice}" aria-label="Réponse ${choice}">
+      ${choice}
     </button>
   `).join('')
   grid.querySelectorAll<HTMLButtonElement>('.answer-button').forEach((button) => {

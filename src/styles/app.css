@@ -438,7 +438,6 @@ p {
   min-height: 49px;
   align-items: center;
   justify-content: center;
-  gap: 9px;
   border: 2px solid #17263b;
   border-radius: 10px;
   background: #fff;
@@ -460,17 +459,6 @@ p {
 
 .answer-button:disabled {
   cursor: default;
-}
-
-.answer-key {
-  display: grid;
-  width: 20px;
-  height: 20px;
-  place-items: center;
-  border-radius: 6px;
-  background: #edf0ed;
-  color: #657185;
-  font-size: 0.67rem;
 }
 
 .answer-button.is-correct {
