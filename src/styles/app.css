@@ -494,6 +494,68 @@ p {
   color: #59667a;
 }
 
+.result-actions {
+  display: grid;
+  gap: 12px;
+}
+
+.secondary-button {
+  min-height: 48px;
+  border: 2px solid #17263b;
+  border-radius: 11px;
+  background: #fff;
+  box-shadow: 0 3px 0 #17263b;
+  color: #17263b;
+  cursor: pointer;
+  font-weight: 900;
+}
+
+.secondary-button:hover {
+  background: #edf7ee;
+}
+
+.statistics-copy {
+  color: #59667a;
+  line-height: 1.45;
+}
+
+.table-ranking {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 22px;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+.table-ranking li {
+  display: grid;
+  min-height: 45px;
+  grid-template-columns: 30px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border: 1px solid #d5d9d7;
+  border-radius: 9px;
+  background: #fff;
+}
+
+.table-ranking__position {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  border-radius: 50%;
+  background: #d8f0df;
+  font-weight: 900;
+}
+
+.table-ranking__mistakes {
+  color: #59667a;
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
 @media (max-width: 420px) {
   .setup-screen,
   .game-screen {

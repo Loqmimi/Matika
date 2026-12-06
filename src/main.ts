@@ -8,6 +8,7 @@ import {
   type Session,
 } from './game/session'
 import { loadReviewDeck, recordReviewFact, resolveReviewFact } from './storage/reviewDeck'
+import { getTableRecommendations, recordTableMistake } from './storage/tableStats'
 import {
   playBattleAnimation,
   preloadBattleAssets,
@@ -159,7 +160,12 @@ function renderBattle() {
           <p>${isRoundWon
             ? 'Le round 2 t’attend avec les multiplicateurs jusqu’à 12 !'
             : `Tu as obtenu ${session.score} points.`}</p>
-          <button class="primary-button" id="${isRoundWon ? 'next-round' : 'play-again'}" type="button">${isRoundWon ? 'Lancer le round 2' : 'Nouvelle partie'}</button>
+          ${isRoundWon
+            ? '<button class="primary-button" id="next-round" type="button">Lancer le round 2</button>'
+            : `<div class="result-actions">
+              <button class="primary-button" id="play-again" type="button">Nouvelle partie</button>
+              <button class="secondary-button" id="show-statistics" type="button">Statistiques</button>
+            </div>`}
         </section>
       </div>` : ''}
     </main>
@@ -233,6 +239,7 @@ function submitAnswer(value: number | null) {
     resolveReviewFact(session.question)
   } else if (!result.correct) {
     recordReviewFact(session.question)
+    recordTableMistake(session.question.left)
   }
   updateBattleUi()
   const buttons = document.querySelectorAll<HTMLButtonElement>('.answer-button')
@@ -276,6 +283,7 @@ function getBattleAnimation(game: Session, correct: boolean): BattleAnimation {
 function bindBattleControls() {
   document.querySelector<HTMLButtonElement>('#leave-game')?.addEventListener('click', renderSetup)
   document.querySelector<HTMLButtonElement>('#play-again')?.addEventListener('click', renderSetup)
+  document.querySelector<HTMLButtonElement>('#show-statistics')?.addEventListener('click', renderStatistics)
   document.querySelector<HTMLButtonElement>('#next-round')?.addEventListener('click', () => {
     if (!session) return
     advanceToRoundTwo(session)
@@ -299,6 +307,31 @@ function bindBattleControls() {
       stopMusic()
     }
   })
+}
+
+function renderStatistics() {
+  const card = document.querySelector<HTMLElement>('.result-card')
+  if (!card) return
+  const recommendations = getTableRecommendations()
+  const hasMistakes = recommendations.some(({ mistakes }) => mistakes > 0)
+  card.innerHTML = `
+    <p class="eyebrow">Pour progresser</p>
+    <h2 id="result-title">Tables à réviser</h2>
+    <p class="statistics-copy">${hasMistakes
+      ? 'Les tables sont classées selon tes erreurs enregistrées, de la plus urgente à revoir.'
+      : 'Pas encore d’erreur enregistrée : continue à t’entraîner pour établir ton classement !'}</p>
+    <ol class="table-ranking">
+      ${recommendations.map(({ table, mistakes }, index) => `
+        <li>
+          <span class="table-ranking__position">${index + 1}</span>
+          <strong>Table de ${table}</strong>
+          <span class="table-ranking__mistakes">${mistakes} erreur${mistakes === 1 ? '' : 's'}</span>
+        </li>
+      `).join('')}
+    </ol>
+    <button class="primary-button" id="back-to-result" type="button">Retour au résultat</button>
+  `
+  document.querySelector<HTMLButtonElement>('#back-to-result')?.addEventListener('click', renderBattle)
 }
 
 function stopMusic() {
