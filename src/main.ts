@@ -27,7 +27,7 @@ if (!app) {
   throw new Error('Élément racine #app introuvable.')
 }
 
-const ROUND_SECONDS = 9
+const ROUND_SECONDS = 7
 let session: Session | undefined
 let timerId: number | undefined
 let nextRoundId: number | undefined
@@ -66,7 +66,7 @@ function renderSetup() {
         <label class="timer-choice">
           <input id="timed-mode" type="checkbox" checked>
           <span class="toggle-indicator" aria-hidden="true"></span>
-          <span><strong>Défi chrono</strong><small>9 secondes par question</small></span>
+          <span><strong>Défi chrono</strong><small>7 secondes par question · points doublés</small></span>
         </label>
         <button class="primary-button" id="start-game" type="button">Commencer le combat <span aria-hidden="true">›</span></button>
         <p class="best-score" id="best-score"></p>

@@ -102,7 +102,10 @@ export function answerQuestion(
   const correct = givenAnswer === session.question.answer
   if (correct) {
     session.combo += 1
-    session.score += 10 + Math.min(session.combo - 1, 10) * 2
+    const difficultyPoints = Math.max(2, Math.ceil(session.question.answer / 10))
+    const comboBonus = Math.min(session.combo - 1, 10) * 2
+    const points = difficultyPoints + comboBonus
+    session.score += session.timed ? points * 2 : points
     session.monsterHp = Math.max(0, session.monsterHp - 20)
     session.answeredSinceMistake += 1
     if (session.monsterHp === 0) {
