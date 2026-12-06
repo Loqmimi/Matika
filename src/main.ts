@@ -255,7 +255,12 @@ function submitAnswer(value: number | null) {
   if (session.status === 'playing') playTone(result.correct)
 
   if (session.status !== 'playing') {
-    playMusic(session.status === 'defeat' ? 'defeat' : 'victory')
+    const theme = session.status === 'defeat'
+      ? 'defeat'
+      : session.status === 'victory'
+        ? 'final-victory'
+        : 'victory'
+    playMusic(theme)
     nextRoundId = window.setTimeout(renderBattle, 1100)
     return
   }
@@ -310,7 +315,7 @@ function stopMusic() {
   musicOscillators.clear()
 }
 
-function playMusic(theme: 'start' | 'victory' | 'defeat') {
+function playMusic(theme: 'start' | 'victory' | 'final-victory' | 'defeat') {
   if (!soundEnabled) return
   audioContext ??= new AudioContext()
   if (audioContext.state !== 'running') return
@@ -325,6 +330,10 @@ function playMusic(theme: 'start' | 'victory' | 'defeat') {
     victory: {
       melody: [[64,1],[67,1],[72,2],[76,1],[74,1],[72,1],[76,1]],
       chords: [[48,52,55]],
+    },
+    'final-victory': {
+      melody: [[72,1],[76,1],[79,1],[84,2],[83,1],[84,1],[79,1],[76,1],[79,1],[84,1],[88,2],[86,1],[84,2]],
+      chords: [[48,52,55],[53,57,60]],
     },
     defeat: {
       melody: [[64,1],[62,1],[60,2],[57,1],[60,1],[57,1],[52,1]],
