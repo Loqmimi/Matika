@@ -7,7 +7,12 @@ import {
   nextQuestion,
   type Session,
 } from './game/session'
-import { loadReviewDeck, recordReviewFact, resolveReviewFact } from './storage/reviewDeck'
+import {
+  beginReviewSession,
+  loadReviewDeck,
+  recordReviewFact,
+  resolveReviewFact,
+} from './storage/reviewDeck'
 import { getTableRecommendations, recordTableMistake } from './storage/tableStats'
 import {
   playBattleAnimation,
@@ -23,13 +28,14 @@ if (!app) {
   throw new Error('Élément racine #app introuvable.')
 }
 
-const ROUND_SECONDS = 9
+const ROUND_SECONDS = 7
 let session: Session | undefined
 let timerId: number | undefined
 let nextRoundId: number | undefined
 let soundEnabled = false
 let audioContext: AudioContext | undefined
 const musicOscillators = new Set<OscillatorNode>()
+const musicNoiseSources = new Set<AudioBufferSourceNode>()
 let musicLoopId: number | undefined
 
 function stopTimers() {
@@ -62,10 +68,11 @@ function renderSetup() {
         <label class="timer-choice">
           <input id="timed-mode" type="checkbox" checked>
           <span class="toggle-indicator" aria-hidden="true"></span>
-          <span><strong>Défi chrono</strong><small>9 secondes par question</small></span>
+          <span><strong>Défi chrono</strong><small>7 secondes par question · points doublés</small></span>
         </label>
         <button class="primary-button" id="start-game" type="button">Commencer le combat <span aria-hidden="true">›</span></button>
         <p class="best-score" id="best-score"></p>
+        <button class="reset-score-button" id="reset-best-score" type="button" hidden>Réinitialiser le record</button>
       </section>
     </main>
   `
@@ -73,13 +80,25 @@ function renderSetup() {
   const bestScore = Number(localStorage.getItem('matika-best-score') ?? 0)
   const reviewCount = loadReviewDeck().length
   const bestScoreElement = document.querySelector<HTMLParagraphElement>('#best-score')
-  if (bestScoreElement) {
+  const resetScoreButton = document.querySelector<HTMLButtonElement>('#reset-best-score')
+  const updateBestScoreNotes = (score: number) => {
+    if (!bestScoreElement) return
     const notes = []
-    if (bestScore > 0) notes.push(`Meilleur score : ${bestScore} points`)
+    if (score > 0) notes.push(`Meilleur score : ${score} points`)
     if (reviewCount > 0) {
-      notes.push(`${reviewCount} question${reviewCount === 1 ? '' : 's'} à revoir de la partie précédente`)
+      notes.push(`${reviewCount} question${reviewCount === 1 ? '' : 's'} en suivi adaptatif`)
     }
     bestScoreElement.textContent = notes.join(' · ')
+  }
+  updateBestScoreNotes(bestScore)
+  if (resetScoreButton) {
+    resetScoreButton.hidden = bestScore <= 0
+    resetScoreButton.addEventListener('click', () => {
+      if (!window.confirm('Réinitialiser le meilleur score enregistré ?')) return
+      localStorage.removeItem('matika-best-score')
+      updateBestScoreNotes(0)
+      resetScoreButton.hidden = true
+    })
   }
 
   document.querySelector<HTMLButtonElement>('#start-game')?.addEventListener('click', async (event) => {
@@ -106,7 +125,7 @@ function renderSetup() {
       return
     }
     const timed = document.querySelector<HTMLInputElement>('#timed-mode')?.checked ?? true
-    session = createSession(tables, timed, loadReviewDeck())
+    session = createSession(tables, timed, beginReviewSession())
     soundEnabled = true
     renderBattle()
     void audioReady.then(() => {
@@ -122,6 +141,9 @@ function renderBattle() {
   stopTimers()
   const isEnd = session.status !== 'playing'
   const isRoundWon = session.status === 'round-won'
+  const savedBestScore = Number(localStorage.getItem('matika-best-score') ?? 0)
+  const bestScore = Number.isFinite(savedBestScore) ? savedBestScore : 0
+  const isNewRecord = session.status === 'victory' && session.score > bestScore
   app!.innerHTML = `
     <main class="game-screen">
       <header class="game-header">
@@ -154,9 +176,10 @@ function renderBattle() {
       </section>
       <button class="sound-button" id="sound-toggle" type="button" aria-pressed="${soundEnabled}">${soundEnabled ? 'Son activé' : 'Son désactivé'}</button>
       ${isEnd ? `<div class="result-overlay" role="dialog" aria-modal="true" aria-labelledby="result-title">
+        ${isNewRecord ? renderConfetti() : ''}
         <section class="result-card">
-          <p class="eyebrow">${isRoundWon ? 'Premier duel remporté !' : session.status === 'victory' ? 'Quel talent !' : 'Courage, aventurier·ère !'}</p>
-          <h2 id="result-title">${isRoundWon ? 'ROUND 1 GAGNÉ !' : session.status === 'victory' ? 'Victoire finale !' : 'Fin du combat'}</h2>
+          <p class="eyebrow">${isRoundWon ? 'Premier duel remporté !' : isNewRecord ? 'Nouveau record !' : session.status === 'victory' ? 'Quel talent !' : 'Courage, aventurier·ère !'}</p>
+          <h2 id="result-title">${isRoundWon ? 'ROUND 1 GAGNÉ !' : session.status === 'victory' ? 'Victoire de Tessnym !' : 'Fin du combat'}</h2>
           <p>${isRoundWon
             ? 'Le round 2 t’attend avec les multiplicateurs jusqu’à 12 !'
             : `Tu as obtenu ${session.score} points.`}</p>
@@ -183,9 +206,23 @@ function renderBattle() {
   if (!isEnd && session.timed) startTimer()
 
   if (session.status === 'victory' || session.status === 'defeat') {
-    const best = Math.max(Number(localStorage.getItem('matika-best-score') ?? 0), session.score)
+    const best = Math.max(bestScore, session.score)
     localStorage.setItem('matika-best-score', String(best))
   }
+}
+
+function renderConfetti(): string {
+  const colors = ['#f2b84b', '#e27b58', '#168a83', '#8ccf73', '#9b7ede']
+  const pieces = Array.from({ length: 40 }, (_, index) => {
+    const left = (index * 37) % 100
+    const delay = ((index * 7) % 12) * 0.08
+    const duration = 2.4 + (index % 4) * 0.25
+    const drift = ((index * 41) % 121) - 60
+    const rotation = (index * 67) % 360
+    const color = colors[index % colors.length]!
+    return `<span class="confetti-piece" style="--confetti-x:${left}%;--confetti-delay:${delay}s;--confetti-duration:${duration}s;--confetti-drift:${drift}px;--confetti-rotation:${rotation}deg;--confetti-color:${color}"></span>`
+  }).join('')
+  return `<div class="confetti" aria-hidden="true">${pieces}</div>`
 }
 
 function updateBattleUi() {
@@ -206,9 +243,9 @@ function updateBattleUi() {
   document.querySelector('#question')!.textContent = `${session.question.left} × ${session.question.right} = ?`
 
   const grid = document.querySelector<HTMLDivElement>('#answer-grid')!
-  grid.innerHTML = session.question.choices.map((choice, index) => `
-    <button class="answer-button" type="button" data-answer="${choice}" aria-label="Réponse ${index + 1} : ${choice}">
-      <span class="answer-key">${index + 1}</span>${choice}
+  grid.innerHTML = session.question.choices.map((choice) => `
+    <button class="answer-button" type="button" data-answer="${choice}" aria-label="Réponse ${choice}">
+      ${choice}
     </button>
   `).join('')
   grid.querySelectorAll<HTMLButtonElement>('.answer-button').forEach((button) => {
@@ -235,9 +272,9 @@ function submitAnswer(value: number | null) {
   if (!session || session.status !== 'playing') return
   window.clearInterval(timerId)
   const result = answerQuestion(session, value)
-  if (result.correct && session.question.isReview) {
+  if (result.correct) {
     resolveReviewFact(session.question)
-  } else if (!result.correct) {
+  } else {
     recordReviewFact(session.question)
     recordTableMistake(session.question.left)
   }
@@ -262,7 +299,12 @@ function submitAnswer(value: number | null) {
   if (session.status === 'playing') playTone(result.correct)
 
   if (session.status !== 'playing') {
-    playMusic(session.status === 'defeat' ? 'defeat' : 'victory')
+    const theme = session.status === 'defeat'
+      ? 'defeat'
+      : session.status === 'victory'
+        ? 'final-victory'
+        : 'victory'
+    playMusic(theme)
     nextRoundId = window.setTimeout(renderBattle, 1100)
     return
   }
@@ -341,9 +383,13 @@ function stopMusic() {
     oscillator.stop()
   }
   musicOscillators.clear()
+  for (const source of musicNoiseSources) {
+    source.stop()
+  }
+  musicNoiseSources.clear()
 }
 
-function playMusic(theme: 'start' | 'victory' | 'defeat') {
+function playMusic(theme: 'start' | 'victory' | 'final-victory' | 'defeat') {
   if (!soundEnabled) return
   audioContext ??= new AudioContext()
   if (audioContext.state !== 'running') return
@@ -358,6 +404,10 @@ function playMusic(theme: 'start' | 'victory' | 'defeat') {
     victory: {
       melody: [[64,1],[67,1],[72,2],[76,1],[74,1],[72,1],[76,1]],
       chords: [[48,52,55]],
+    },
+    'final-victory': {
+      melody: [[72,1],[76,1],[79,1],[84,2],[83,1],[84,1],[79,1],[76,1],[79,1],[84,1],[88,2],[86,1],[84,2]],
+      chords: [[48,52,55],[53,57,60]],
     },
     defeat: {
       melody: [[64,1],[62,1],[60,2],[57,1],[60,1],[57,1],[52,1]],
@@ -419,39 +469,163 @@ function scheduleMusicNote(
   oscillator.stop(at + duration + 0.01)
 }
 
+function scheduleMusicKick(at: number): void {
+  if (!audioContext) return
+  const oscillator = audioContext.createOscillator()
+  const gain = audioContext.createGain()
+  oscillator.type = 'sine'
+  oscillator.frequency.setValueAtTime(110, at)
+  oscillator.frequency.exponentialRampToValueAtTime(42, at + 0.14)
+  gain.gain.setValueAtTime(0.0001, at)
+  gain.gain.linearRampToValueAtTime(0.09, at + 0.005)
+  gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.16)
+  oscillator.connect(gain)
+  gain.connect(audioContext.destination)
+  oscillator.onended = () => musicOscillators.delete(oscillator)
+  musicOscillators.add(oscillator)
+  oscillator.start(at)
+  oscillator.stop(at + 0.17)
+}
+
+function scheduleMusicNoise(at: number, kind: 'snare' | 'hat'): void {
+  if (!audioContext) return
+  const duration = kind === 'snare' ? 0.14 : 0.045
+  const sampleRate = audioContext.sampleRate
+  const buffer = audioContext.createBuffer(1, Math.ceil(sampleRate * duration), sampleRate)
+  const samples = buffer.getChannelData(0)
+  for (let index = 0; index < samples.length; index += 1) {
+    samples[index] = (Math.random() * 2 - 1) * (1 - index / samples.length)
+  }
+
+  const source = audioContext.createBufferSource()
+  const filter = audioContext.createBiquadFilter()
+  const gain = audioContext.createGain()
+  source.buffer = buffer
+  filter.type = 'highpass'
+  filter.frequency.setValueAtTime(kind === 'snare' ? 1500 : 6500, at)
+  gain.gain.setValueAtTime(0.0001, at)
+  gain.gain.linearRampToValueAtTime(kind === 'snare' ? 0.038 : 0.012, at + 0.004)
+  gain.gain.exponentialRampToValueAtTime(0.0001, at + duration)
+  source.connect(filter)
+  filter.connect(gain)
+  gain.connect(audioContext.destination)
+  source.onended = () => musicNoiseSources.delete(source)
+  musicNoiseSources.add(source)
+  source.start(at)
+  source.stop(at + duration + 0.01)
+}
+
 function startBattleMusic() {
   if (!soundEnabled || musicLoopId !== undefined) return
   audioContext ??= new AudioContext()
   if (audioContext.state !== 'running') return
 
-  const phrases = [
-    { melody: [60, 64, 67, 72, 67, 64, 62, 64], chord: [48, 52, 55], bass: [48, 55, 43, 55] },
-    { melody: [60, 64, 69, 72, 69, 64, 62, 60], chord: [45, 49, 52], bass: [45, 52, 40, 52] },
-    { melody: [59, 62, 67, 71, 67, 62, 59, 62], chord: [43, 47, 50], bass: [43, 50, 38, 50] },
-    { melody: [60, 64, 67, 72, 69, 67, 64, 60], chord: [48, 52, 55], bass: [48, 55, 43, 48] },
+  type Bar = {
+    chord: number[]
+    melody: (number | null)[]
+    counter: (number | null)[]
+    arpeggio: number[]
+    bass: number[]
+  }
+  const bars: Bar[] = [
+    {
+      chord: [62, 65, 69, 72],
+      melody: [74, null, 69, 74, 77, null, 76, 74],
+      counter: [null, 65, null, 69, null, 72, null, 69],
+      arpeggio: [62, 69, 65, 72, 69, 65, 62, 65],
+      bass: [50, 57, 53, 57],
+    },
+    {
+      chord: [58, 62, 65, 69],
+      melody: [77, 74, 77, null, 81, 79, 77, 74],
+      counter: [null, 62, null, 65, null, 69, null, 65],
+      arpeggio: [58, 65, 62, 69, 65, 62, 58, 62],
+      bass: [46, 53, 50, 53],
+    },
+    {
+      chord: [60, 64, 67, 70],
+      melody: [72, 76, null, 79, 77, 76, 74, 72],
+      counter: [null, 64, null, 67, null, 70, null, 67],
+      arpeggio: [60, 67, 64, 70, 67, 64, 60, 64],
+      bass: [48, 55, 52, 55],
+    },
+    {
+      chord: [57, 61, 64, 67],
+      melody: [73, 76, 79, 81, null, 79, 76, 73],
+      counter: [null, 61, null, 64, null, 67, null, 64],
+      arpeggio: [57, 64, 61, 67, 64, 61, 57, 61],
+      bass: [45, 52, 49, 52],
+    },
+    {
+      chord: [62, 65, 69, 72],
+      melody: [69, 74, 77, 81, 79, 77, 74, null],
+      counter: [null, 69, null, 65, null, 72, null, 69],
+      arpeggio: [62, 69, 72, 65, 69, 72, 65, 62],
+      bass: [50, 57, 53, 57],
+    },
+    {
+      chord: [58, 62, 65, 68],
+      melody: [70, 74, null, 77, 81, 79, 77, 74],
+      counter: [null, 68, null, 65, null, 62, null, 65],
+      arpeggio: [58, 65, 68, 62, 65, 68, 62, 58],
+      bass: [46, 53, 50, 53],
+    },
+    {
+      chord: [57, 61, 64, 67],
+      melody: [73, 76, 79, 81, 84, 81, 79, 76],
+      counter: [null, 67, null, 64, null, 61, null, 64],
+      arpeggio: [57, 64, 67, 61, 64, 67, 61, 57],
+      bass: [45, 52, 49, 52],
+    },
+    {
+      chord: [62, 65, 69, 74],
+      melody: [74, 77, 81, 79, 77, 74, 69, 74],
+      counter: [null, 69, null, 65, null, 62, null, 65],
+      arpeggio: [62, 69, 65, 74, 69, 65, 62, 69],
+      bass: [50, 57, 53, 50],
+    },
   ]
-  const beat = 60 / 108
+  const beat = 60 / 124
   const eighth = beat / 2
-  let phraseIndex = 0
+  const barDuration = beat * 4
+  let barIndex = 0
 
-  const playPhrase = () => {
+  const playBar = () => {
     if (!audioContext || !soundEnabled) return
-    const phrase = phrases[phraseIndex % phrases.length]!
+    const bar = bars[barIndex % bars.length]!
     const startAt = audioContext.currentTime + 0.04
-    phrase.melody.forEach((midi, index) => {
-      scheduleMusicNote(midi, startAt + index * eighth, eighth * 0.72, 'triangle', 0.052)
+    bar.chord.forEach((midi) => {
+      scheduleMusicNote(midi, startAt, barDuration * 0.92, 'triangle', 0.014)
     })
-    phrase.chord.forEach((midi) => {
-      scheduleMusicNote(midi, startAt, beat * 1.8, 'triangle', 0.014)
+    bar.melody.forEach((midi, step) => {
+      if (midi !== null) {
+        scheduleMusicNote(midi, startAt + step * eighth, eighth * 0.84, 'sawtooth', 0.032)
+      }
     })
-    phrase.bass.forEach((midi, index) => {
-      scheduleMusicNote(midi - 12, startAt + index * beat, beat * 0.65, 'triangle', 0.04)
+    bar.counter.forEach((midi, step) => {
+      if (midi !== null) {
+        scheduleMusicNote(midi, startAt + step * eighth, eighth * 0.8, 'square', 0.014)
+      }
     })
-    phraseIndex += 1
+    bar.arpeggio.forEach((midi, step) => {
+      scheduleMusicNote(midi, startAt + step * eighth, eighth * 0.58, 'triangle', 0.012)
+    })
+    bar.bass.forEach((midi, index) => {
+      scheduleMusicNote(midi - 12, startAt + index * beat, beat * 0.78, 'triangle', 0.045)
+    })
+    scheduleMusicKick(startAt)
+    scheduleMusicNoise(startAt + beat, 'snare')
+    scheduleMusicKick(startAt + beat * 2)
+    scheduleMusicNoise(startAt + beat * 3, 'snare')
+    for (const step of [1, 3, 5, 7]) {
+      scheduleMusicNoise(startAt + step * eighth, 'hat')
+    }
+    if (barIndex % 4 === 3) scheduleMusicKick(startAt + beat * 3.5)
+    barIndex += 1
   }
 
-  playPhrase()
-  musicLoopId = window.setInterval(playPhrase, beat * 4 * 1000)
+  playBar()
+  musicLoopId = window.setInterval(playBar, barDuration * 1000)
 }
 
 function resumeAudio(): Promise<AudioContext> {

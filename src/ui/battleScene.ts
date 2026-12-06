@@ -13,6 +13,8 @@ const spriteSheets = {
   dust: { src: '/assets/effects/32_fx_dust.png', frames: 4 },
 } as const
 
+const battleBackgroundSrc = '/assets/backgrounds/battle-arena.png'
+
 type SpriteKey = keyof typeof spriteSheets
 export type BattleAnimation =
   | 'idle'
@@ -36,6 +38,7 @@ interface SpriteFrameGeometry {
 
 const spriteImages = new Map<SpriteKey, HTMLImageElement>()
 const spriteFrameGeometry = new Map<SpriteKey, SpriteFrameGeometry[]>()
+let battleBackground: HTMLImageElement | undefined
 const characterSpriteKeys = new Set<SpriteKey>([
   'heroIdle',
   'heroAttack',
@@ -50,7 +53,7 @@ const characterSpriteKeys = new Set<SpriteKey>([
 const spriteSize = 64
 const spriteScale = 3
 const characterSize = spriteSize * spriteScale
-const groundY = 180
+const groundY = 190
 // The supplied attack strip packs seven poses with uneven spacing and overlapping bounds.
 const heroAttackFrameBounds = [0, 60, 112, 168, 230, 280, 335, 384]
 const heroStartX = 142
@@ -61,28 +64,40 @@ let activeScene: BattleScene | undefined
 export function preloadBattleAssets(): Promise<void> {
   if (!assetLoading) {
     assetLoading = Promise.all(
-      (Object.entries(spriteSheets) as [SpriteKey, (typeof spriteSheets)[SpriteKey]][])
-        .map(([key, sheet]) => new Promise<void>((resolve, reject) => {
+      [
+        ...(Object.entries(spriteSheets) as [SpriteKey, (typeof spriteSheets)[SpriteKey]][])
+          .map(([key, sheet]) => new Promise<void>((resolve, reject) => {
+            const image = new Image()
+            image.onload = () => {
+              try {
+                spriteImages.set(key, image)
+                if (characterSpriteKeys.has(key)) {
+                  spriteFrameGeometry.set(key, measureSpriteFrames(key, image, sheet.frames))
+                }
+                resolve()
+              } catch (error) {
+                reject(error)
+              }
+            }
+            image.onerror = () => reject(new Error(`Impossible de charger le fichier ${sheet.src}.`))
+            image.src = sheet.src
+          })),
+        new Promise<void>((resolve, reject) => {
           const image = new Image()
           image.onload = () => {
-            try {
-              spriteImages.set(key, image)
-              if (characterSpriteKeys.has(key)) {
-                spriteFrameGeometry.set(key, measureSpriteFrames(key, image, sheet.frames))
-              }
-              resolve()
-            } catch (error) {
-              reject(error)
-            }
+            battleBackground = image
+            resolve()
           }
-          image.onerror = () => reject(new Error(`Impossible de charger le fichier ${sheet.src}.`))
-          image.src = sheet.src
-        })),
+          image.onerror = () => reject(new Error(`Impossible de charger le fichier ${battleBackgroundSrc}.`))
+          image.src = battleBackgroundSrc
+        }),
+      ],
     ).then(() => {
       normalizeCharacterPivots()
     }).catch((error: unknown) => {
       spriteImages.clear()
       spriteFrameGeometry.clear()
+      battleBackground = undefined
       assetLoading = undefined
       throw error
     })
@@ -230,34 +245,17 @@ function easeInOut(progress: number): number {
 }
 
 function drawBackground(ctx: CanvasRenderingContext2D, width: number, height: number): void {
-  ctx.fillStyle = '#8bd5e8'
-  ctx.fillRect(0, 0, width, height)
-
-  ctx.fillStyle = '#eaf7f0'
-  ctx.fillRect(42, 34, 69, 14)
-  ctx.fillRect(59, 24, 39, 12)
-  ctx.fillRect(405, 45, 93, 14)
-  ctx.fillRect(424, 34, 51, 12)
-
-  ctx.fillStyle = '#6aa65f'
-  ctx.beginPath()
-  ctx.moveTo(0, 150)
-  ctx.lineTo(112, 86)
-  ctx.lineTo(205, 143)
-  ctx.lineTo(357, 79)
-  ctx.lineTo(width, 143)
-  ctx.lineTo(width, height)
-  ctx.lineTo(0, height)
-  ctx.fill()
-
-  ctx.fillStyle = '#79b957'
-  ctx.fillRect(0, 164, width, 16)
-  ctx.fillStyle = '#76553d'
-  ctx.fillRect(0, 180, width, height - 180)
-  ctx.fillStyle = '#b28a5e'
-  for (let x = 0; x < width; x += 38) {
-    ctx.fillRect(x, 185 + (x % 3) * 3, 25, 4)
-  }
+  if (!battleBackground) throw new Error('Le décor du combat n’a pas été chargé.')
+  const scale = Math.max(width / battleBackground.naturalWidth, height / battleBackground.naturalHeight)
+  const drawWidth = battleBackground.naturalWidth * scale
+  const drawHeight = battleBackground.naturalHeight * scale
+  ctx.drawImage(
+    battleBackground,
+    (width - drawWidth) / 2,
+    (height - drawHeight) / 2,
+    drawWidth,
+    drawHeight,
+  )
 }
 
 function drawSprite(
@@ -269,20 +267,31 @@ function drawSprite(
   const image = spriteImages.get(key)
   const geometry = spriteFrameGeometry.get(key)?.[frame]
   if (!image || !geometry) throw new Error(`Le sprite « ${key} » n’a pas été chargé correctement.`)
-  const x = Math.round(footAnchorX - geometry.footAnchorX * spriteScale)
+  const mirrored = key.startsWith('golem')
+  const x = Math.round(mirrored
+    ? footAnchorX + geometry.footAnchorX * spriteScale - characterSize
+    : footAnchorX - geometry.footAnchorX * spriteScale)
   const y = groundY - (geometry.bottom + 1) * spriteScale
   const { x: sourceX, width: sourceWidth } = getFrameCrop(key, image, frame)
-  ctx.drawImage(
-    image,
-    sourceX,
-    0,
-    sourceWidth,
-    image.naturalHeight,
-    x,
-    y,
-    characterSize,
-    characterSize,
-  )
+  ctx.save()
+  if (mirrored) {
+    ctx.translate(x + characterSize, y)
+    ctx.scale(-1, 1)
+    ctx.drawImage(image, sourceX, 0, sourceWidth, image.naturalHeight, 0, 0, characterSize, characterSize)
+  } else {
+    ctx.drawImage(
+      image,
+      sourceX,
+      0,
+      sourceWidth,
+      image.naturalHeight,
+      x,
+      y,
+      characterSize,
+      characterSize,
+    )
+  }
+  ctx.restore()
 }
 
 function drawEffect(
