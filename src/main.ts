@@ -7,7 +7,12 @@ import {
   nextQuestion,
   type Session,
 } from './game/session'
-import { loadReviewDeck, recordReviewFact, resolveReviewFact } from './storage/reviewDeck'
+import {
+  beginReviewSession,
+  loadReviewDeck,
+  recordReviewFact,
+  resolveReviewFact,
+} from './storage/reviewDeck'
 import {
   playBattleAnimation,
   preloadBattleAssets,
@@ -76,7 +81,7 @@ function renderSetup() {
     const notes = []
     if (bestScore > 0) notes.push(`Meilleur score : ${bestScore} points`)
     if (reviewCount > 0) {
-      notes.push(`${reviewCount} question${reviewCount === 1 ? '' : 's'} à revoir de la partie précédente`)
+      notes.push(`${reviewCount} question${reviewCount === 1 ? '' : 's'} en suivi adaptatif`)
     }
     bestScoreElement.textContent = notes.join(' · ')
   }
@@ -105,7 +110,7 @@ function renderSetup() {
       return
     }
     const timed = document.querySelector<HTMLInputElement>('#timed-mode')?.checked ?? true
-    session = createSession(tables, timed, loadReviewDeck())
+    session = createSession(tables, timed, beginReviewSession())
     soundEnabled = true
     renderBattle()
     void audioReady.then(() => {
@@ -229,9 +234,9 @@ function submitAnswer(value: number | null) {
   if (!session || session.status !== 'playing') return
   window.clearInterval(timerId)
   const result = answerQuestion(session, value)
-  if (result.correct && session.question.isReview) {
+  if (result.correct) {
     resolveReviewFact(session.question)
-  } else if (!result.correct) {
+  } else {
     recordReviewFact(session.question)
   }
   updateBattleUi()
