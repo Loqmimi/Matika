@@ -211,6 +211,33 @@ p {
   text-align: center;
 }
 
+.reset-score-button {
+  display: block;
+  margin: 7px auto 0;
+  padding: 5px 9px;
+  border: 1px solid #d5d9d7;
+  border-radius: 999px;
+  background: transparent;
+  color: #748094;
+  cursor: pointer;
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+
+.reset-score-button:hover {
+  border-color: #bc4146;
+  color: #bc4146;
+}
+
+.reset-score-button:focus-visible {
+  outline: 3px solid #168a83;
+  outline-offset: 2px;
+}
+
+.reset-score-button[hidden] {
+  display: none;
+}
+
 .game-screen {
   width: min(100%, 760px);
   margin: 0 auto;

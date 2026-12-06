@@ -70,6 +70,7 @@ function renderSetup() {
         </label>
         <button class="primary-button" id="start-game" type="button">Commencer le combat <span aria-hidden="true">›</span></button>
         <p class="best-score" id="best-score"></p>
+        <button class="reset-score-button" id="reset-best-score" type="button" hidden>Réinitialiser le record</button>
       </section>
     </main>
   `
@@ -77,13 +78,25 @@ function renderSetup() {
   const bestScore = Number(localStorage.getItem('matika-best-score') ?? 0)
   const reviewCount = loadReviewDeck().length
   const bestScoreElement = document.querySelector<HTMLParagraphElement>('#best-score')
-  if (bestScoreElement) {
+  const resetScoreButton = document.querySelector<HTMLButtonElement>('#reset-best-score')
+  const updateBestScoreNotes = (score: number) => {
+    if (!bestScoreElement) return
     const notes = []
-    if (bestScore > 0) notes.push(`Meilleur score : ${bestScore} points`)
+    if (score > 0) notes.push(`Meilleur score : ${score} points`)
     if (reviewCount > 0) {
       notes.push(`${reviewCount} question${reviewCount === 1 ? '' : 's'} en suivi adaptatif`)
     }
     bestScoreElement.textContent = notes.join(' · ')
+  }
+  updateBestScoreNotes(bestScore)
+  if (resetScoreButton) {
+    resetScoreButton.hidden = bestScore <= 0
+    resetScoreButton.addEventListener('click', () => {
+      if (!window.confirm('Réinitialiser le meilleur score enregistré ?')) return
+      localStorage.removeItem('matika-best-score')
+      updateBestScoreNotes(0)
+      resetScoreButton.hidden = true
+    })
   }
 
   document.querySelector<HTMLButtonElement>('#start-game')?.addEventListener('click', async (event) => {
