@@ -250,6 +250,7 @@ function updateBattleUi() {
   `).join('')
   grid.querySelectorAll<HTMLButtonElement>('.answer-button').forEach((button) => {
     button.classList.remove('is-correct', 'is-wrong')
+    button.style.backgroundColor = '#fff'
     button.addEventListener('click', () => submitAnswer(Number(button.dataset.answer)))
   })
   document.querySelector('#feedback')!.textContent = ''
@@ -283,8 +284,14 @@ function submitAnswer(value: number | null) {
   const buttons = document.querySelectorAll<HTMLButtonElement>('.answer-button')
   buttons.forEach((button) => {
     button.disabled = true
-    if (Number(button.dataset.answer) === session!.question.answer) button.classList.add('is-correct')
-    if (value !== null && Number(button.dataset.answer) === value && !result.correct) button.classList.add('is-wrong')
+    if (Number(button.dataset.answer) === session!.question.answer) {
+      button.classList.add('is-correct')
+      button.style.backgroundColor = '#d8f0df'
+    }
+    if (value !== null && Number(button.dataset.answer) === value && !result.correct) {
+      button.classList.add('is-wrong')
+      button.style.backgroundColor = '#f8d9d3'
+    }
   })
   const feedback = document.querySelector<HTMLParagraphElement>('#feedback')
   if (feedback) {
