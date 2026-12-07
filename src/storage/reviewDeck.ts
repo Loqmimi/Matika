@@ -31,7 +31,7 @@ function isStoredReviewFact(value: unknown): value is ReviewFact {
 }
 
 function isSupportedReviewFact(fact: ReviewFact): boolean {
-  return fact.left <= 9 && fact.right <= 12
+  return fact.left <= 9 && fact.right >= 2 && fact.right <= 12
 }
 
 function isStoredReviewEntry(value: unknown): value is StoredReviewFact {

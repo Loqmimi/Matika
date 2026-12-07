@@ -249,6 +249,7 @@ function updateBattleUi() {
     </button>
   `).join('')
   grid.querySelectorAll<HTMLButtonElement>('.answer-button').forEach((button) => {
+    button.classList.remove('is-correct', 'is-wrong')
     button.addEventListener('click', () => submitAnswer(Number(button.dataset.answer)))
   })
   document.querySelector('#feedback')!.textContent = ''

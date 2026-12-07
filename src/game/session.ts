@@ -51,7 +51,7 @@ function makeRandomQuestion(
   requiredMultiplier?: number,
 ): Question {
   const left = tables[Math.floor(Math.random() * tables.length)]!
-  const right = requiredMultiplier ?? Math.floor(Math.random() * maxMultiplier) + 1
+  const right = requiredMultiplier ?? Math.floor(Math.random() * (maxMultiplier - 1)) + 2
   return makeQuestion(left, right, false, 9 * maxMultiplier)
 }
 
@@ -65,7 +65,7 @@ export function createSession(
     throw new Error('Sélectionne au moins une table entre 2 et 9.')
   }
   const selectedReviewFacts = reviewFacts.filter(
-    ({ left, right }) => selectedTables.includes(left) && right >= 1 && right <= 12,
+    ({ left, right }) => selectedTables.includes(left) && right >= 2 && right <= 12,
   )
   const pendingReviewQuestions = selectedReviewFacts
     .filter(({ right }) => right <= 9)
