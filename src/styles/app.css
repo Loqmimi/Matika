@@ -448,10 +448,6 @@ p {
   transition: transform 100ms ease, background 120ms ease;
 }
 
-.answer-button:hover:not(:disabled) {
-  background: #edf7ee;
-}
-
 .answer-button:active:not(:disabled) {
   transform: translateY(2px);
   box-shadow: 0 1px 0 #17263b;
