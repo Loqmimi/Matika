@@ -457,6 +457,10 @@ p {
   cursor: default;
 }
 
+.answer-button:not(.is-correct):not(.is-wrong):is(:hover, :focus, :active) {
+  background: #fff;
+}
+
 .answer-button.is-correct {
   background: #d8f0df;
 }
