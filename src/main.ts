@@ -251,7 +251,10 @@ function updateBattleUi() {
   grid.querySelectorAll<HTMLButtonElement>('.answer-button').forEach((button) => {
     button.classList.remove('is-correct', 'is-wrong')
     button.style.backgroundColor = '#fff'
-    button.addEventListener('click', () => submitAnswer(Number(button.dataset.answer)))
+    button.addEventListener('click', (event) => {
+      if (event.detail > 0) button.blur()
+      submitAnswer(Number(button.dataset.answer))
+    })
   })
   document.querySelector('#feedback')!.textContent = ''
 }
