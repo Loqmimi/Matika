@@ -408,10 +408,58 @@ function playMusic(theme: 'intro' | 'battle' | 'victory') {
   stopMusic()
 
   if (theme === 'victory') {
-    playTrack(MUSIC_TRACKS.victory, false, () => playTrack(MUSIC_TRACKS.improvement, false))
+    playVictorySequence()
     return
   }
   playTrack(MUSIC_TRACKS[theme], true)
+}
+
+function playVictorySequence() {
+  const victory = new Audio(encodeURI(MUSIC_TRACKS.victory))
+  victory.loop = false
+  currentMusic = victory
+
+  let improvementStarted = false
+  victory.addEventListener('timeupdate', () => {
+    if (improvementStarted || !Number.isFinite(victory.duration)) return
+    if (victory.duration - victory.currentTime > 0.8) return
+
+    improvementStarted = true
+    const improvement = new Audio(encodeURI(MUSIC_TRACKS.improvement))
+    improvement.loop = false
+    improvement.volume = 0
+    currentMusic = improvement
+
+    void improvement.play().catch((error: unknown) => handleMusicPlaybackError(improvement, error))
+
+    const fadeStartedAt = performance.now()
+    const crossfade = window.setInterval(() => {
+      const progress = Math.min(1, (performance.now() - fadeStartedAt) / 600)
+      victory.volume = 1 - progress
+      improvement.volume = progress
+
+      if (progress < 1) return
+      window.clearInterval(crossfade)
+      victory.pause()
+      victory.currentTime = 0
+    }, 16)
+
+    improvement.addEventListener('ended', () => {
+      if (currentMusic !== improvement) return
+      currentMusic = undefined
+    }, { once: true })
+  })
+
+  victory.addEventListener('ended', () => {
+    if (currentMusic !== victory && improvementStarted) return
+    if (!improvementStarted) playTrack(MUSIC_TRACKS.improvement, false)
+  }, { once: true })
+
+  victory.addEventListener('error', () => {
+    handleMusicPlaybackError(victory, victory.error ?? new Error('Erreur de chargement audio.'))
+  }, { once: true })
+
+  void victory.play().catch((error: unknown) => handleMusicPlaybackError(victory, error))
 }
 
 function playTrack(src: string, loop: boolean, onEnded?: () => void) {
