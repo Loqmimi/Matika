@@ -20,6 +20,7 @@ export interface Session {
   maxMonsterHp: number
   combo: number
   score: number
+  mistakeCount: number
   round: 1 | 2
   questionNumber: number
   question: Question
@@ -83,6 +84,7 @@ export function createSession(timed: boolean, reviewFacts: ReviewFact[] = []): S
     maxMonsterHp: 240,
     combo: 0,
     score: 0,
+    mistakeCount: 0,
     round: 1,
     questionNumber: 1,
     question: makeRandomQuestion(),
@@ -124,6 +126,7 @@ export function answerQuestion(
       session.status = session.round === 1 ? 'round-won' : 'victory'
     }
   } else {
+    session.mistakeCount += 1
     session.combo = 0
     session.heroHp = Math.max(0, session.heroHp - 20)
     session.question.assisted = true

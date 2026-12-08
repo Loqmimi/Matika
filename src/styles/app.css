@@ -518,6 +518,33 @@ p {
   font-size: 2.5rem;
 }
 
+.result-card h2.perfect-title {
+  display: inline-block;
+  margin: 2px 0 14px;
+  color: #ff76a7;
+  font-family: "Arial Rounded MT Bold", "Trebuchet MS", system-ui, sans-serif;
+  font-size: clamp(2.6rem, 11vw, 3.6rem);
+  font-weight: 1000;
+  letter-spacing: -0.07em;
+  line-height: 1;
+  -webkit-text-stroke: 2px #17263b;
+  text-shadow: 2px 3px 0 #fffdf7, 5px 6px 0 #f2b84b, 7px 8px 0 #17263b;
+  transform: rotate(-3deg);
+  animation: perfect-pop 650ms cubic-bezier(0.2, 1.5, 0.5, 1) both;
+}
+
+@keyframes perfect-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.55) rotate(-12deg);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1) rotate(-3deg);
+  }
+}
+
 .result-card > p:not(.eyebrow) {
   margin-bottom: 22px;
   color: #59667a;

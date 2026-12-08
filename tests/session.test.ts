@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { answerQuestion, createSession, nextQuestion } from '../src/game/session.ts'
+import { advanceToRoundTwo, answerQuestion, createSession, nextQuestion } from '../src/game/session.ts'
 
 function answerCorrectlyAndAdvance(session: ReturnType<typeof createSession>): void {
   answerQuestion(session, session.question.answer)
@@ -59,4 +59,18 @@ test('scheduled review facts remain distinct from assisted corrections', () => {
   answerQuestion(session, session.question.answer + 1)
   assert.equal(session.question.assisted, true)
   assert.equal(session.question.scheduledForReview, true)
+})
+
+test('tracks mistakes across both rounds for perfect-series results', () => {
+  const session = createSession(false)
+  session.monsterHp = 20
+
+  assert.equal(session.mistakeCount, 0)
+  answerQuestion(session, session.question.answer + 1)
+  assert.equal(session.mistakeCount, 1)
+  answerQuestion(session, session.question.answer)
+  assert.equal(session.status, 'round-won')
+
+  advanceToRoundTwo(session)
+  assert.equal(session.mistakeCount, 1)
 })
