@@ -502,6 +502,14 @@ p {
   font-weight: 800;
 }
 
+.music-countdown {
+  min-height: 1.2em;
+  margin: 8px 0 0;
+  color: #59667a;
+  font-size: 0.75rem;
+  text-align: center;
+}
+
 .result-overlay {
   position: fixed;
   z-index: 3;

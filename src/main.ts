@@ -29,23 +29,35 @@ if (!app) {
 }
 
 const ROUND_SECONDS = 7
+const MUSIC_TRACKS = {
+  intro: '/assets/effects/01 Dragon Quest 1 - Intro ~ Overture.mp3',
+  battle: '/assets/effects/04 Dragon Quest 1 - Peaceful Village.mp3',
+  victory: '/assets/effects/18 Dragon Quest - Victory!.mp3',
+  improvement: '/assets/effects/19 Dragon Quest - Improvement.mp3',
+} as const
 let session: Session | undefined
 let timerId: number | undefined
 let nextRoundId: number | undefined
-let soundEnabled = false
+let homeMusicCountdownId: number | undefined
+let soundEnabled = true
 let audioContext: AudioContext | undefined
-const musicOscillators = new Set<OscillatorNode>()
-const musicNoiseSources = new Set<AudioBufferSourceNode>()
-let musicLoopId: number | undefined
+let currentMusic: HTMLAudioElement | undefined
 
 function stopTimers() {
   window.clearInterval(timerId)
   window.clearTimeout(nextRoundId)
 }
 
+function stopHomeMusicCountdown() {
+  window.clearTimeout(homeMusicCountdownId)
+  homeMusicCountdownId = undefined
+}
+
 function renderSetup() {
   stopTimers()
   stopBattleScene()
+  stopMusic()
+  stopHomeMusicCountdown()
   session = undefined
   app!.innerHTML = `
     <main class="setup-screen">
@@ -71,6 +83,8 @@ function renderSetup() {
           <span><strong>Défi chrono</strong><small>7 secondes par question · points doublés</small></span>
         </label>
         <button class="primary-button" id="start-game" type="button">Commencer le combat <span aria-hidden="true">›</span></button>
+        <button class="sound-button" id="sound-toggle" type="button" aria-pressed="${soundEnabled}">${soundEnabled ? 'Son activé' : 'Activer le son'}</button>
+        <p class="music-countdown" id="music-countdown" aria-live="polite"></p>
         <p class="best-score" id="best-score"></p>
         <button class="reset-score-button" id="reset-best-score" type="button" hidden>Réinitialiser le record</button>
       </section>
@@ -101,6 +115,9 @@ function renderSetup() {
     })
   }
 
+  bindSoundToggle()
+  if (soundEnabled) startHomeMusicCountdown()
+
   document.querySelector<HTMLButtonElement>('#start-game')?.addEventListener('click', async (event) => {
     const tables = Array.from(document.querySelectorAll<HTMLInputElement>('input[name="table"]:checked'))
       .map((input) => Number(input.value))
@@ -108,6 +125,7 @@ function renderSetup() {
       document.querySelector<HTMLFieldSetElement>('.table-picker')?.classList.add('has-error')
       return
     }
+    stopHomeMusicCountdown()
     const startButton = event.currentTarget as HTMLButtonElement
     startButton.disabled = true
     startButton.textContent = 'Chargement des sprites…'
@@ -122,16 +140,15 @@ function renderSetup() {
       if (bestScoreElement) {
         bestScoreElement.textContent = 'Les images du combat n’ont pas pu être chargées. Vérifie ta connexion et réessaie.'
       }
+      if (soundEnabled && !currentMusic) startHomeMusicCountdown()
       return
     }
     const timed = document.querySelector<HTMLInputElement>('#timed-mode')?.checked ?? true
     session = createSession(tables, timed, beginReviewSession())
-    soundEnabled = true
     renderBattle()
     void audioReady.then(() => {
       if (!soundEnabled || session?.status !== 'playing') return
-      playMusic('start')
-      startBattleMusic()
+      playMusic('battle')
     })
   })
 }
@@ -174,7 +191,7 @@ function renderBattle() {
         <div class="answer-grid" id="answer-grid" role="group" aria-label="Choisis la bonne réponse"></div>
         <p class="feedback" id="feedback" aria-live="polite"></p>
       </section>
-      <button class="sound-button" id="sound-toggle" type="button" aria-pressed="${soundEnabled}">${soundEnabled ? 'Son activé' : 'Son désactivé'}</button>
+      <button class="sound-button" id="sound-toggle" type="button" aria-pressed="${soundEnabled}">${soundEnabled ? 'Son activé' : 'Activer le son'}</button>
       ${isEnd ? `<div class="result-overlay" role="dialog" aria-modal="true" aria-labelledby="result-title">
         ${isNewRecord ? renderConfetti() : ''}
         <section class="result-card">
@@ -310,12 +327,8 @@ function submitAnswer(value: number | null) {
   if (session.status === 'playing') playTone(result.correct)
 
   if (session.status !== 'playing') {
-    const theme = session.status === 'defeat'
-      ? 'defeat'
-      : session.status === 'victory'
-        ? 'final-victory'
-        : 'victory'
-    playMusic(theme)
+    if (session.status === 'defeat') stopMusic()
+    else playMusic('victory')
     nextRoundId = window.setTimeout(renderBattle, 1100)
     return
   }
@@ -343,22 +356,32 @@ function bindBattleControls() {
     renderBattle()
     void resumeAudio().then(() => {
       if (!soundEnabled || session?.status !== 'playing') return
-      playMusic('start')
-      startBattleMusic()
+      playMusic('battle')
     })
   })
-  document.querySelector<HTMLButtonElement>('#sound-toggle')?.addEventListener('click', (event) => {
+  bindSoundToggle()
+}
+
+function bindSoundToggle() {
+  document.querySelector<HTMLButtonElement>('#sound-toggle')?.addEventListener('click', () => {
     soundEnabled = !soundEnabled
-    const button = event.currentTarget as HTMLButtonElement
-    button.textContent = soundEnabled ? 'Son activé' : 'Son désactivé'
-    button.setAttribute('aria-pressed', String(soundEnabled))
-    if (soundEnabled) {
-      void resumeAudio().then(() => {
-        if (soundEnabled && session?.status === 'playing') startBattleMusic()
-      })
-    } else {
-      stopMusic()
+    const button = document.querySelector<HTMLButtonElement>('#sound-toggle')
+    if (button) {
+      button.textContent = soundEnabled ? 'Son activé' : 'Activer le son'
+      button.setAttribute('aria-pressed', String(soundEnabled))
     }
+
+    if (!soundEnabled) {
+      stopHomeMusicCountdown()
+      stopMusic()
+      const countdown = document.querySelector<HTMLParagraphElement>('#music-countdown')
+      if (countdown) countdown.textContent = 'Son désactivé.'
+      return
+    }
+
+    if (session?.status === 'playing') playMusic('battle')
+    else if (!session) playMusic('intro')
+    else if (session.status === 'round-won' || session.status === 'victory') playMusic('victory')
   })
 }
 
@@ -388,255 +411,74 @@ function renderStatistics() {
 }
 
 function stopMusic() {
-  window.clearInterval(musicLoopId)
-  musicLoopId = undefined
-  for (const oscillator of musicOscillators) {
-    oscillator.stop()
-  }
-  musicOscillators.clear()
-  for (const source of musicNoiseSources) {
-    source.stop()
-  }
-  musicNoiseSources.clear()
+  if (!currentMusic) return
+  currentMusic.pause()
+  currentMusic.currentTime = 0
+  currentMusic = undefined
 }
 
-function playMusic(theme: 'start' | 'victory' | 'final-victory' | 'defeat') {
+function playMusic(theme: 'intro' | 'battle' | 'victory') {
   if (!soundEnabled) return
-  audioContext ??= new AudioContext()
-  if (audioContext.state !== 'running') return
   stopMusic()
 
-  type Note = readonly [midi: number | null, eighths: number]
-  const tracks: Record<typeof theme, { melody: Note[]; chords: number[][] }> = {
-    start: {
-      melody: [[60,1],[64,1],[67,1],[72,2],[67,1],[69,1],[72,1]],
-      chords: [[48,52,55]],
-    },
-    victory: {
-      melody: [[64,1],[67,1],[72,2],[76,1],[74,1],[72,1],[76,1]],
-      chords: [[48,52,55]],
-    },
-    'final-victory': {
-      melody: [[72,1],[76,1],[79,1],[84,2],[83,1],[84,1],[79,1],[76,1],[79,1],[84,1],[88,2],[86,1],[84,2]],
-      chords: [[48,52,55],[53,57,60]],
-    },
-    defeat: {
-      melody: [[64,1],[62,1],[60,2],[57,1],[60,1],[57,1],[52,1]],
-      chords: [[45,48,52]],
-    },
+  if (theme === 'victory') {
+    playTrack(MUSIC_TRACKS.victory, false, () => playTrack(MUSIC_TRACKS.improvement, false))
+    return
   }
-  const beat = 60 / 144
-  const eighth = beat / 2
-  const startAt = audioContext.currentTime + 0.04
+  playTrack(MUSIC_TRACKS[theme], true)
+}
 
-  let slot = 0
-  for (const [midi, eighths] of tracks[theme].melody) {
-    if (midi !== null) {
-      const at = startAt + slot * eighth
-      const duration = eighths * eighth * 0.88
-      scheduleMusicNote(midi, at, duration, 'triangle', 0.065)
+function playTrack(src: string, loop: boolean, onEnded?: () => void) {
+  const audio = new Audio(encodeURI(src))
+  audio.loop = loop
+  currentMusic = audio
+  audio.addEventListener('ended', () => {
+    if (currentMusic !== audio) return
+    if (onEnded) onEnded()
+    else currentMusic = undefined
+  }, { once: true })
+  audio.addEventListener('error', () => {
+    handleMusicPlaybackError(audio, audio.error ?? new Error('Erreur de chargement audio.'))
+  }, { once: true })
+  void audio.play().catch((error: unknown) => handleMusicPlaybackError(audio, error))
+}
+
+function handleMusicPlaybackError(audio: HTMLAudioElement, error: unknown) {
+  if (currentMusic !== audio) return
+  currentMusic = undefined
+  if (error instanceof DOMException && error.name === 'NotAllowedError') {
+    soundEnabled = false
+    const button = document.querySelector<HTMLButtonElement>('#sound-toggle')
+    if (button) {
+      button.textContent = 'Activer le son'
+      button.setAttribute('aria-pressed', 'false')
     }
-    slot += eighths
+    const countdown = document.querySelector<HTMLParagraphElement>('#music-countdown')
+    if (countdown) countdown.textContent = 'Lecture automatique bloquée. Clique sur « Activer le son ».'
+    return
   }
+  console.error('Échec de lecture de la piste audio.', error)
+}
 
-  const chordDuration = beat * 1.5
-  tracks[theme].chords.forEach((chord, bar) => {
-    const barStart = startAt + bar * beat * 4
-    chord.forEach((midi) => scheduleMusicNote(midi, barStart, chordDuration, 'triangle', 0.015))
-    for (let beatIndex = 0; beatIndex < 4; beatIndex += 1) {
-      const bassAt = barStart + beatIndex * beat
-      scheduleMusicNote(chord[0]! - 12, bassAt, beat * 0.72, 'triangle', 0.04)
+function startHomeMusicCountdown() {
+  stopHomeMusicCountdown()
+  const countdown = document.querySelector<HTMLParagraphElement>('#music-countdown')
+  if (!countdown || !soundEnabled) return
+
+  let secondsRemaining = 3
+  const tick = () => {
+    if (!soundEnabled || session) return
+    if (secondsRemaining === 0) {
+      homeMusicCountdownId = undefined
+      countdown.textContent = ''
+      playMusic('intro')
+      return
     }
-  })
-}
-
-function scheduleMusicNote(
-  midi: number,
-  at: number,
-  duration: number,
-  waveform: OscillatorType,
-  volume: number,
-) {
-  if (!audioContext) return
-  const oscillator = audioContext.createOscillator()
-  const filter = audioContext.createBiquadFilter()
-  const gain = audioContext.createGain()
-  const releaseAt = at + Math.max(0.04, duration - 0.07)
-  oscillator.type = waveform
-  oscillator.frequency.setValueAtTime(440 * 2 ** ((midi - 69) / 12), at)
-  filter.type = 'lowpass'
-  filter.frequency.setValueAtTime(1700, at)
-  filter.Q.setValueAtTime(0.6, at)
-  gain.gain.setValueAtTime(0.0001, at)
-  gain.gain.linearRampToValueAtTime(volume, at + 0.025)
-  gain.gain.setValueAtTime(volume * 0.72, releaseAt)
-  gain.gain.exponentialRampToValueAtTime(0.0001, at + duration)
-  oscillator.connect(filter)
-  filter.connect(gain)
-  gain.connect(audioContext.destination)
-  oscillator.onended = () => musicOscillators.delete(oscillator)
-  musicOscillators.add(oscillator)
-  oscillator.start(at)
-  oscillator.stop(at + duration + 0.01)
-}
-
-function scheduleMusicKick(at: number): void {
-  if (!audioContext) return
-  const oscillator = audioContext.createOscillator()
-  const gain = audioContext.createGain()
-  oscillator.type = 'sine'
-  oscillator.frequency.setValueAtTime(110, at)
-  oscillator.frequency.exponentialRampToValueAtTime(42, at + 0.14)
-  gain.gain.setValueAtTime(0.0001, at)
-  gain.gain.linearRampToValueAtTime(0.09, at + 0.005)
-  gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.16)
-  oscillator.connect(gain)
-  gain.connect(audioContext.destination)
-  oscillator.onended = () => musicOscillators.delete(oscillator)
-  musicOscillators.add(oscillator)
-  oscillator.start(at)
-  oscillator.stop(at + 0.17)
-}
-
-function scheduleMusicNoise(at: number, kind: 'snare' | 'hat'): void {
-  if (!audioContext) return
-  const duration = kind === 'snare' ? 0.14 : 0.045
-  const sampleRate = audioContext.sampleRate
-  const buffer = audioContext.createBuffer(1, Math.ceil(sampleRate * duration), sampleRate)
-  const samples = buffer.getChannelData(0)
-  for (let index = 0; index < samples.length; index += 1) {
-    samples[index] = (Math.random() * 2 - 1) * (1 - index / samples.length)
+    countdown.textContent = `L’intro démarre dans ${secondsRemaining}...`
+    secondsRemaining -= 1
+    homeMusicCountdownId = window.setTimeout(tick, 1000)
   }
-
-  const source = audioContext.createBufferSource()
-  const filter = audioContext.createBiquadFilter()
-  const gain = audioContext.createGain()
-  source.buffer = buffer
-  filter.type = 'highpass'
-  filter.frequency.setValueAtTime(kind === 'snare' ? 1500 : 6500, at)
-  gain.gain.setValueAtTime(0.0001, at)
-  gain.gain.linearRampToValueAtTime(kind === 'snare' ? 0.038 : 0.012, at + 0.004)
-  gain.gain.exponentialRampToValueAtTime(0.0001, at + duration)
-  source.connect(filter)
-  filter.connect(gain)
-  gain.connect(audioContext.destination)
-  source.onended = () => musicNoiseSources.delete(source)
-  musicNoiseSources.add(source)
-  source.start(at)
-  source.stop(at + duration + 0.01)
-}
-
-function startBattleMusic() {
-  if (!soundEnabled || musicLoopId !== undefined) return
-  audioContext ??= new AudioContext()
-  if (audioContext.state !== 'running') return
-
-  type Bar = {
-    chord: number[]
-    melody: (number | null)[]
-    counter: (number | null)[]
-    arpeggio: number[]
-    bass: number[]
-  }
-  const bars: Bar[] = [
-    {
-      chord: [62, 65, 69, 72],
-      melody: [74, null, 69, 74, 77, null, 76, 74],
-      counter: [null, 65, null, 69, null, 72, null, 69],
-      arpeggio: [62, 69, 65, 72, 69, 65, 62, 65],
-      bass: [50, 57, 53, 57],
-    },
-    {
-      chord: [58, 62, 65, 69],
-      melody: [77, 74, 77, null, 81, 79, 77, 74],
-      counter: [null, 62, null, 65, null, 69, null, 65],
-      arpeggio: [58, 65, 62, 69, 65, 62, 58, 62],
-      bass: [46, 53, 50, 53],
-    },
-    {
-      chord: [60, 64, 67, 70],
-      melody: [72, 76, null, 79, 77, 76, 74, 72],
-      counter: [null, 64, null, 67, null, 70, null, 67],
-      arpeggio: [60, 67, 64, 70, 67, 64, 60, 64],
-      bass: [48, 55, 52, 55],
-    },
-    {
-      chord: [57, 61, 64, 67],
-      melody: [73, 76, 79, 81, null, 79, 76, 73],
-      counter: [null, 61, null, 64, null, 67, null, 64],
-      arpeggio: [57, 64, 61, 67, 64, 61, 57, 61],
-      bass: [45, 52, 49, 52],
-    },
-    {
-      chord: [62, 65, 69, 72],
-      melody: [69, 74, 77, 81, 79, 77, 74, null],
-      counter: [null, 69, null, 65, null, 72, null, 69],
-      arpeggio: [62, 69, 72, 65, 69, 72, 65, 62],
-      bass: [50, 57, 53, 57],
-    },
-    {
-      chord: [58, 62, 65, 68],
-      melody: [70, 74, null, 77, 81, 79, 77, 74],
-      counter: [null, 68, null, 65, null, 62, null, 65],
-      arpeggio: [58, 65, 68, 62, 65, 68, 62, 58],
-      bass: [46, 53, 50, 53],
-    },
-    {
-      chord: [57, 61, 64, 67],
-      melody: [73, 76, 79, 81, 84, 81, 79, 76],
-      counter: [null, 67, null, 64, null, 61, null, 64],
-      arpeggio: [57, 64, 67, 61, 64, 67, 61, 57],
-      bass: [45, 52, 49, 52],
-    },
-    {
-      chord: [62, 65, 69, 74],
-      melody: [74, 77, 81, 79, 77, 74, 69, 74],
-      counter: [null, 69, null, 65, null, 62, null, 65],
-      arpeggio: [62, 69, 65, 74, 69, 65, 62, 69],
-      bass: [50, 57, 53, 50],
-    },
-  ]
-  const beat = 60 / 124
-  const eighth = beat / 2
-  const barDuration = beat * 4
-  let barIndex = 0
-
-  const playBar = () => {
-    if (!audioContext || !soundEnabled) return
-    const bar = bars[barIndex % bars.length]!
-    const startAt = audioContext.currentTime + 0.04
-    bar.chord.forEach((midi) => {
-      scheduleMusicNote(midi, startAt, barDuration * 0.92, 'triangle', 0.014)
-    })
-    bar.melody.forEach((midi, step) => {
-      if (midi !== null) {
-        scheduleMusicNote(midi, startAt + step * eighth, eighth * 0.84, 'sawtooth', 0.032)
-      }
-    })
-    bar.counter.forEach((midi, step) => {
-      if (midi !== null) {
-        scheduleMusicNote(midi, startAt + step * eighth, eighth * 0.8, 'square', 0.014)
-      }
-    })
-    bar.arpeggio.forEach((midi, step) => {
-      scheduleMusicNote(midi, startAt + step * eighth, eighth * 0.58, 'triangle', 0.012)
-    })
-    bar.bass.forEach((midi, index) => {
-      scheduleMusicNote(midi - 12, startAt + index * beat, beat * 0.78, 'triangle', 0.045)
-    })
-    scheduleMusicKick(startAt)
-    scheduleMusicNoise(startAt + beat, 'snare')
-    scheduleMusicKick(startAt + beat * 2)
-    scheduleMusicNoise(startAt + beat * 3, 'snare')
-    for (const step of [1, 3, 5, 7]) {
-      scheduleMusicNoise(startAt + step * eighth, 'hat')
-    }
-    if (barIndex % 4 === 3) scheduleMusicKick(startAt + beat * 3.5)
-    barIndex += 1
-  }
-
-  playBar()
-  musicLoopId = window.setInterval(playBar, barDuration * 1000)
+  tick()
 }
 
 function resumeAudio(): Promise<AudioContext> {
