@@ -34,7 +34,7 @@ export function recordTableMistake(table: number): void {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(counts))
 }
 
-export function getTableRecommendations(limit = 5): TableRecommendation[] {
+export function getTableRecommendations(limit = TABLES.length): TableRecommendation[] {
   if (!Number.isInteger(limit) || limit < 1) {
     throw new Error('Le nombre de tables à recommander doit être positif.')
   }

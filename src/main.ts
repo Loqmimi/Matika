@@ -388,13 +388,14 @@ function bindSoundToggle() {
 function renderStatistics() {
   const card = document.querySelector<HTMLElement>('.result-card')
   if (!card) return
-  const recommendations = getTableRecommendations()
-  const hasMistakes = recommendations.some(({ mistakes }) => mistakes > 0)
+  const recommendations = getTableRecommendations().filter(({ mistakes }) => mistakes > 0)
+  const totalMistakes = recommendations.reduce((total, { mistakes }) => total + mistakes, 0)
+  const hasMistakes = recommendations.length > 0
   card.innerHTML = `
     <p class="eyebrow">Pour progresser</p>
     <h2 id="result-title">Tables à réviser</h2>
     <p class="statistics-copy">${hasMistakes
-      ? 'Les tables sont classées selon tes erreurs enregistrées, de la plus urgente à revoir.'
+      ? `${totalMistakes} erreur${totalMistakes === 1 ? '' : 's'} cumulée${totalMistakes === 1 ? '' : 's'} sur toutes tes parties jouées sur ce navigateur.`
       : 'Pas encore d’erreur enregistrée : continue à t’entraîner pour établir ton classement !'}</p>
     <ol class="table-ranking">
       ${recommendations.map(({ table, mistakes }, index) => `
