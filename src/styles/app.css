@@ -94,62 +94,6 @@ p {
   line-height: 1.5;
 }
 
-.table-picker {
-  margin: 0 0 16px;
-  padding: 0;
-  border: 0;
-}
-
-.table-picker legend {
-  margin-bottom: 10px;
-  font-size: 0.9rem;
-  font-weight: 900;
-}
-
-.table-picker.has-error legend {
-  color: #bc4146;
-}
-
-.table-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.table-choice {
-  position: relative;
-  cursor: pointer;
-}
-
-.table-choice input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  opacity: 0;
-}
-
-.table-choice span {
-  display: grid;
-  min-height: 42px;
-  place-items: center;
-  border: 2px solid #d5d9d7;
-  border-radius: 9px;
-  background: #fff;
-  font-weight: 900;
-  transition: background 120ms ease, border-color 120ms ease, transform 120ms ease;
-}
-
-.table-choice input:checked + span {
-  border-color: #17263b;
-  background: #d8f0df;
-  box-shadow: 2px 2px 0 #17263b;
-}
-
-.table-choice input:focus-visible + span {
-  outline: 3px solid #168a83;
-  outline-offset: 2px;
-}
-
 .timer-choice {
   display: flex;
   align-items: center;
@@ -650,14 +594,6 @@ p {
 
   .brand--large .brand-name {
     font-size: clamp(3.6rem, 18vw, 4.5rem);
-  }
-
-  .table-grid {
-    gap: 6px;
-  }
-
-  .table-choice span {
-    min-height: 38px;
   }
 
   .combatants {

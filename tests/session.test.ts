@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { answerQuestion, createSession, nextQuestion } from '../src/game/session.ts'
+
+function answerCorrectlyAndAdvance(session: ReturnType<typeof createSession>): void {
+  answerQuestion(session, session.question.answer)
+  nextQuestion(session)
+}
+
+test('generates questions across base tables without table 1', () => {
+  const tables = new Set<number>()
+  for (let index = 0; index < 1000; index += 1) {
+    const session = createSession(false)
+    assert.ok(session.question.left >= 2 && session.question.left <= 9)
+    assert.ok(session.question.right >= 2 && session.question.right <= 9)
+    tables.add(session.question.left)
+  }
+  assert.deepEqual([...tables].sort(), [2, 3, 4, 5, 6, 7, 8, 9])
+})
+
+test('repeats a missed question after two correct answers, then after five and ten questions', () => {
+  const session = createSession(false)
+  session.monsterHp = 10000
+  session.maxMonsterHp = 10000
+  const missed = { left: session.question.left, right: session.question.right }
+
+  answerQuestion(session, session.question.answer + 1)
+  nextQuestion(session)
+  answerCorrectlyAndAdvance(session)
+  answerCorrectlyAndAdvance(session)
+  assert.deepEqual(
+    { left: session.question.left, right: session.question.right },
+    missed,
+  )
+  assert.equal(session.question.assisted, true)
+
+  answerCorrectlyAndAdvance(session)
+  for (let index = 0; index < 5; index += 1) answerCorrectlyAndAdvance(session)
+  assert.deepEqual(
+    { left: session.question.left, right: session.question.right },
+    missed,
+  )
+  assert.equal(session.question.reviewStage, 1)
+
+  answerCorrectlyAndAdvance(session)
+  for (let index = 0; index < 10; index += 1) answerCorrectlyAndAdvance(session)
+  assert.deepEqual(
+    { left: session.question.left, right: session.question.right },
+    missed,
+  )
+  assert.equal(session.question.reviewStage, 2)
+})
+
+test('scheduled review facts remain distinct from assisted corrections', () => {
+  const session = createSession(false, [{ left: 4, right: 7 }])
+  assert.equal(session.question.scheduledForReview, true)
+  assert.equal(session.question.assisted, false)
+
+  answerQuestion(session, session.question.answer + 1)
+  assert.equal(session.question.assisted, true)
+  assert.equal(session.question.scheduledForReview, true)
+})

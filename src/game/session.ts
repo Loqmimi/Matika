@@ -5,11 +5,14 @@ export interface Question {
   right: number
   answer: number
   choices: number[]
-  isReview: boolean
+  scheduledForReview: boolean
+  assisted: boolean
+  reviewStage: number
+  reviewDelay: number
+  delayRequiresCorrectAnswers: boolean
 }
 
 export interface Session {
-  tables: number[]
   timed: boolean
   heroHp: number
   maxHeroHp: number
@@ -21,19 +24,14 @@ export interface Session {
   questionNumber: number
   question: Question
   status: 'playing' | 'round-won' | 'victory' | 'defeat'
-  missedQuestions: Question[]
-  pendingReviewQuestions: Question[]
-  pendingAdvancedReviewQuestions: Question[]
+  scheduledReviews: Question[]
+  pendingAdvancedReviewFacts: ReviewFact[]
   nextAdvancedMultiplier: number | null
-  answeredSinceMistake: number
 }
 
-function makeQuestion(
-  left: number,
-  right: number,
-  isReview = false,
-  maxProduct = 108,
-): Question {
+const BASE_TABLES = Array.from({ length: 8 }, (_, index) => index + 2)
+
+function makeQuestion(left: number, right: number, maxProduct = 108): Question {
   const answer = left * right
   const choices = new Set([answer])
   while (choices.size < 4) {
@@ -42,39 +40,42 @@ function makeQuestion(
     const distractor = Math.min(maxProduct, Math.max(1, candidate))
     choices.add(distractor)
   }
-  return { left, right, answer, choices: [...choices].sort(() => Math.random() - 0.5), isReview }
-}
-
-function makeRandomQuestion(
-  tables: number[],
-  maxMultiplier = 9,
-  requiredMultiplier?: number,
-): Question {
-  const left = tables[Math.floor(Math.random() * tables.length)]!
-  const right = requiredMultiplier ?? Math.floor(Math.random() * (maxMultiplier - 1)) + 2
-  return makeQuestion(left, right, false, 9 * maxMultiplier)
-}
-
-export function createSession(
-  tables: number[],
-  timed: boolean,
-  reviewFacts: ReviewFact[] = [],
-): Session {
-  const selectedTables = [...new Set(tables)].filter((table) => table >= 2 && table <= 9)
-  if (selectedTables.length === 0) {
-    throw new Error('Sélectionne au moins une table entre 2 et 9.')
-  }
-  const selectedReviewFacts = reviewFacts.filter(
-    ({ left, right }) => selectedTables.includes(left) && right >= 2 && right <= 12,
-  )
-  const pendingReviewQuestions = selectedReviewFacts
-    .filter(({ right }) => right <= 9)
-    .map(({ left, right }) => makeQuestion(left, right, true, 81))
-  const pendingAdvancedReviewQuestions = selectedReviewFacts
-    .filter(({ right }) => right > 9)
-    .map(({ left, right }) => makeQuestion(left, right, true, 108))
   return {
-    tables: selectedTables,
+    left,
+    right,
+    answer,
+    choices: [...choices].sort(() => Math.random() - 0.5),
+    scheduledForReview: false,
+    assisted: false,
+    reviewStage: 0,
+    reviewDelay: 0,
+    delayRequiresCorrectAnswers: false,
+  }
+}
+
+function makeRandomQuestion(maxMultiplier = 9, requiredMultiplier?: number): Question {
+  const left = BASE_TABLES[Math.floor(Math.random() * BASE_TABLES.length)]!
+  const right = requiredMultiplier ?? Math.floor(Math.random() * (maxMultiplier - 1)) + 2
+  return makeQuestion(left, right, 9 * maxMultiplier)
+}
+
+function scheduleReviewFacts(session: Session, facts: ReviewFact[]): void {
+  facts.forEach(({ left, right }, index) => {
+    const question = makeQuestion(left, right, right <= 9 ? 81 : 108)
+    question.scheduledForReview = true
+    question.reviewDelay = 2 + index * 3
+    question.delayRequiresCorrectAnswers = true
+    session.scheduledReviews.push(question)
+  })
+}
+
+export function createSession(timed: boolean, reviewFacts: ReviewFact[] = []): Session {
+  const selectedReviewFacts = reviewFacts.filter(
+    ({ left, right }) => BASE_TABLES.includes(left) && right >= 2 && right <= 12,
+  )
+  const regularReviewFacts = selectedReviewFacts.filter(({ right }) => right <= 9)
+  const pendingAdvancedReviewFacts = selectedReviewFacts.filter(({ right }) => right > 9)
+  const session: Session = {
     timed,
     heroHp: 160,
     maxHeroHp: 160,
@@ -84,14 +85,15 @@ export function createSession(
     score: 0,
     round: 1,
     questionNumber: 1,
-    question: pendingReviewQuestions.shift() ?? makeRandomQuestion(selectedTables),
+    question: makeRandomQuestion(),
     status: 'playing',
-    missedQuestions: [],
-    pendingReviewQuestions,
-    pendingAdvancedReviewQuestions,
+    scheduledReviews: [],
+    pendingAdvancedReviewFacts,
     nextAdvancedMultiplier: null,
-    answeredSinceMistake: 0,
   }
+  scheduleReviewFacts(session, regularReviewFacts)
+  session.question = session.scheduledReviews.shift() ?? makeRandomQuestion()
+  return session
 }
 
 export function answerQuestion(
@@ -100,6 +102,11 @@ export function answerQuestion(
 ): { correct: boolean } {
   if (session.status !== 'playing') return { correct: false }
   const correct = givenAnswer === session.question.answer
+
+  session.scheduledReviews.forEach((question) => {
+    if (!question.delayRequiresCorrectAnswers || correct) question.reviewDelay -= 1
+  })
+
   if (correct) {
     session.combo += 1
     const difficultyPoints = Math.max(2, Math.ceil(session.question.answer / 10))
@@ -107,16 +114,23 @@ export function answerQuestion(
     const points = difficultyPoints + comboBonus
     session.score += session.timed ? points * 2 : points
     session.monsterHp = Math.max(0, session.monsterHp - 20)
-    session.answeredSinceMistake += 1
+    if (session.question.assisted && session.question.reviewStage < 2) {
+      session.question.reviewStage += 1
+      session.question.reviewDelay = session.question.reviewStage === 1 ? 5 : 10
+      session.question.delayRequiresCorrectAnswers = false
+      session.scheduledReviews.push(session.question)
+    }
     if (session.monsterHp === 0) {
       session.status = session.round === 1 ? 'round-won' : 'victory'
     }
   } else {
     session.combo = 0
     session.heroHp = Math.max(0, session.heroHp - 20)
-    session.question.isReview = true
-    session.missedQuestions.push(session.question)
-    session.answeredSinceMistake = 0
+    session.question.assisted = true
+    session.question.reviewStage = 0
+    session.question.reviewDelay = 2
+    session.question.delayRequiresCorrectAnswers = true
+    session.scheduledReviews.push(session.question)
     if (session.heroHp === 0) session.status = 'defeat'
   }
   return { correct }
@@ -125,27 +139,21 @@ export function answerQuestion(
 export function nextQuestion(session: Session): void {
   if (session.status !== 'playing') return
   session.questionNumber += 1
+
   if (session.round === 2 && session.nextAdvancedMultiplier !== null) {
-    session.question = makeRandomQuestion(
-      session.tables,
-      12,
-      session.nextAdvancedMultiplier,
-    )
+    session.question = makeRandomQuestion(12, session.nextAdvancedMultiplier)
     session.nextAdvancedMultiplier =
       session.nextAdvancedMultiplier === 12 ? null : session.nextAdvancedMultiplier + 1
     return
   }
-  if (session.missedQuestions.length > 0 && session.answeredSinceMistake >= 2) {
-    session.question = session.missedQuestions.shift()!
-    session.answeredSinceMistake = 0
+
+  const dueReviewIndex = session.scheduledReviews.findIndex(({ reviewDelay }) => reviewDelay <= 0)
+  if (dueReviewIndex !== -1) {
+    session.question = session.scheduledReviews.splice(dueReviewIndex, 1)[0]!
     return
   }
-  if (session.pendingReviewQuestions.length > 0 && session.answeredSinceMistake >= 2) {
-    session.question = session.pendingReviewQuestions.shift()!
-    session.answeredSinceMistake = 0
-    return
-  }
-  session.question = makeRandomQuestion(session.tables, session.round === 2 ? 12 : 9)
+
+  session.question = makeRandomQuestion(session.round === 2 ? 12 : 9)
 }
 
 export function advanceToRoundTwo(session: Session): void {
@@ -156,9 +164,8 @@ export function advanceToRoundTwo(session: Session): void {
   session.monsterHp = session.maxMonsterHp
   session.combo = 0
   session.questionNumber = 1
-  session.answeredSinceMistake = 0
-  session.pendingReviewQuestions.push(...session.pendingAdvancedReviewQuestions)
-  session.pendingAdvancedReviewQuestions = []
-  session.question = makeRandomQuestion(session.tables, 12, 10)
+  scheduleReviewFacts(session, session.pendingAdvancedReviewFacts)
+  session.pendingAdvancedReviewFacts = []
+  session.question = makeRandomQuestion(12, 10)
   session.nextAdvancedMultiplier = 11
 }

@@ -17,6 +17,7 @@ interface StoredReviewDeck {
 
 const STORAGE_KEY = 'matika-review-deck'
 const REVIEW_INTERVALS = [1, 2, 4, 8, 16, 24]
+const MAX_INTERVAL_INDEX_BY_DIFFICULTY = [5, 4, 3, 2, 1, 0]
 const MAX_DIFFICULTY = 5
 
 function isStoredReviewFact(value: unknown): value is ReviewFact {
@@ -132,7 +133,9 @@ export function recordReviewFact(fact: ReviewFact): void {
   saveReviewDeck(deck)
 }
 
-export function resolveReviewFact(fact: ReviewFact): void {
+export function resolveReviewFact(fact: ReviewFact, autonomous: boolean): void {
+  if (!autonomous) return
+
   const deck = readReviewDeck()
   const storedFact = deck.facts.find(
     (item) => item.left === fact.left && item.right === fact.right,
@@ -142,6 +145,8 @@ export function resolveReviewFact(fact: ReviewFact): void {
   storedFact.correctStreak += 1
   storedFact.difficulty = Math.max(0, storedFact.difficulty - 1)
   const intervalIndex = Math.min(storedFact.correctStreak - 1, REVIEW_INTERVALS.length - 1)
-  storedFact.nextReviewSession = deck.session + REVIEW_INTERVALS[intervalIndex]!
+  const difficultyLimit = MAX_INTERVAL_INDEX_BY_DIFFICULTY[storedFact.difficulty]!
+  storedFact.nextReviewSession = deck.session
+    + REVIEW_INTERVALS[Math.min(intervalIndex, difficultyLimit)]!
   saveReviewDeck(deck)
 }

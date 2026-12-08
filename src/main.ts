@@ -65,18 +65,7 @@ function renderSetup() {
       <section class="setup-card" aria-labelledby="setup-title">
         <p class="eyebrow">Prêt·e pour l’aventure ?</p>
         <h1 id="setup-title">Les tables<br>à l’épreuve !</h1>
-        <p class="setup-copy">Choisis les tables à réviser, puis aide Tessnym à vaincre le golem.</p>
-        <fieldset class="table-picker">
-          <legend>Choisis tes tables</legend>
-          <div class="table-grid">
-            ${Array.from({ length: 8 }, (_, i) => i + 2).map((table) => `
-              <label class="table-choice">
-                <input type="checkbox" name="table" value="${table}" ${table <= 5 ? 'checked' : ''}>
-                <span>${table}</span>
-              </label>
-            `).join('')}
-          </div>
-        </fieldset>
+        <p class="setup-copy">Révise automatiquement les tables de 2 à 9 avec Tessnym.</p>
         <label class="timer-choice">
           <input id="timed-mode" type="checkbox" checked>
           <span class="toggle-indicator" aria-hidden="true"></span>
@@ -119,12 +108,6 @@ function renderSetup() {
   if (soundEnabled) startHomeMusicCountdown()
 
   document.querySelector<HTMLButtonElement>('#start-game')?.addEventListener('click', async (event) => {
-    const tables = Array.from(document.querySelectorAll<HTMLInputElement>('input[name="table"]:checked'))
-      .map((input) => Number(input.value))
-    if (tables.length === 0) {
-      document.querySelector<HTMLFieldSetElement>('.table-picker')?.classList.add('has-error')
-      return
-    }
     stopHomeMusicCountdown()
     const startButton = event.currentTarget as HTMLButtonElement
     startButton.disabled = true
@@ -144,7 +127,7 @@ function renderSetup() {
       return
     }
     const timed = document.querySelector<HTMLInputElement>('#timed-mode')?.checked ?? true
-    session = createSession(tables, timed, beginReviewSession())
+    session = createSession(timed, beginReviewSession())
     renderBattle()
     void audioReady.then(() => {
       if (!soundEnabled || session?.status !== 'playing') return
@@ -295,7 +278,9 @@ function submitAnswer(value: number | null) {
   window.clearInterval(timerId)
   const result = answerQuestion(session, value)
   if (result.correct) {
-    resolveReviewFact(session.question)
+    if (session.question.scheduledForReview) {
+      resolveReviewFact(session.question, !session.question.assisted)
+    }
   } else {
     recordReviewFact(session.question)
     recordTableMistake(session.question.left)
