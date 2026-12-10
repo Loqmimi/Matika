@@ -178,6 +178,7 @@ function renderBattle() {
       <button class="sound-button" id="sound-toggle" type="button" aria-pressed="${soundEnabled}">${soundEnabled ? 'Son activé' : 'Activer le son'}</button>
       ${isEnd ? `<div class="result-overlay" role="dialog" aria-modal="true" aria-labelledby="result-title">
         ${isNewRecord || isPerfect ? renderConfetti() : ''}
+        ${isPerfect ? '<span class="perfect-splash" aria-hidden="true">PERFECT !!</span>' : ''}
         <section class="result-card">
           <p class="eyebrow">${isRoundWon ? 'Premier duel remporté !' : isPerfect ? 'Série parfaite !' : isNewRecord ? 'Nouveau record !' : session.status === 'victory' ? 'Quel talent !' : 'Courage, aventurier·ère !'}</p>
           <h2 id="result-title" class="${isPerfect ? 'perfect-title' : ''}">${isRoundWon ? 'ROUND 1 GAGNÉ !' : isPerfect ? 'PERFECT !!' : session.status === 'victory' ? 'Victoire de Tessnym !' : 'Fin du combat'}</h2>
