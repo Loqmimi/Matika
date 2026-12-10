@@ -144,7 +144,7 @@ function renderBattle() {
   const savedBestScore = Number(localStorage.getItem('matika-best-score') ?? 0)
   const bestScore = Number.isFinite(savedBestScore) ? savedBestScore : 0
   const isNewRecord = session.status === 'victory' && session.score > bestScore
-  const isPerfect = session.status === 'victory' && session.mistakeCount === 0
+  const isPerfect = (isRoundWon || session.status === 'victory') && session.roundMistakeCount === 0
   app!.innerHTML = `
     <main class="game-screen">
       <header class="game-header">
@@ -181,7 +181,7 @@ function renderBattle() {
         ${isPerfect ? '<span class="perfect-splash" aria-hidden="true">PERFECT !!</span>' : ''}
         <section class="result-card">
           <p class="eyebrow">${isRoundWon ? 'Premier duel remporté !' : isPerfect ? 'Série parfaite !' : isNewRecord ? 'Nouveau record !' : session.status === 'victory' ? 'Quel talent !' : 'Courage, aventurier·ère !'}</p>
-          <h2 id="result-title" class="${isPerfect ? 'perfect-title' : ''}">${isRoundWon ? 'ROUND 1 GAGNÉ !' : isPerfect ? 'PERFECT !!' : session.status === 'victory' ? 'Victoire de Tessnym !' : 'Fin du combat'}</h2>
+          <h2 id="result-title" class="${isPerfect ? 'perfect-title' : ''}">${isPerfect ? 'PERFECT !!' : isRoundWon ? 'ROUND 1 GAGNÉ !' : session.status === 'victory' ? 'Victoire de Tessnym !' : 'Fin du combat'}</h2>
           <p>${isRoundWon
             ? 'Le round 2 t’attend avec les multiplicateurs jusqu’à 12 !'
             : `Tu as obtenu ${session.score} points.`}</p>

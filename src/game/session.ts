@@ -21,6 +21,7 @@ export interface Session {
   combo: number
   score: number
   mistakeCount: number
+  roundMistakeCount: number
   round: 1 | 2
   questionNumber: number
   question: Question
@@ -85,6 +86,7 @@ export function createSession(timed: boolean, reviewFacts: ReviewFact[] = []): S
     combo: 0,
     score: 0,
     mistakeCount: 0,
+    roundMistakeCount: 0,
     round: 1,
     questionNumber: 1,
     question: makeRandomQuestion(),
@@ -127,6 +129,7 @@ export function answerQuestion(
     }
   } else {
     session.mistakeCount += 1
+    session.roundMistakeCount += 1
     session.combo = 0
     session.heroHp = Math.max(0, session.heroHp - 20)
     session.question.assisted = true
@@ -166,6 +169,7 @@ export function advanceToRoundTwo(session: Session): void {
   session.heroHp = session.maxHeroHp
   session.monsterHp = session.maxMonsterHp
   session.combo = 0
+  session.roundMistakeCount = 0
   session.questionNumber = 1
   scheduleReviewFacts(session, session.pendingAdvancedReviewFacts)
   session.pendingAdvancedReviewFacts = []

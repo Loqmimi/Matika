@@ -66,6 +66,14 @@ test('tracks mistakes across both rounds for perfect-series results', () => {
   session.monsterHp = 20
 
   assert.equal(session.mistakeCount, 0)
+  answerQuestion(session, session.question.answer)
+  assert.equal(session.status, 'round-won')
+  assert.equal(session.roundMistakeCount, 0)
+})
+
+test('resets the round mistake count while preserving the series total', () => {
+  const session = createSession(false)
+  session.monsterHp = 20
   answerQuestion(session, session.question.answer + 1)
   assert.equal(session.mistakeCount, 1)
   answerQuestion(session, session.question.answer)
@@ -73,4 +81,5 @@ test('tracks mistakes across both rounds for perfect-series results', () => {
 
   advanceToRoundTwo(session)
   assert.equal(session.mistakeCount, 1)
+  assert.equal(session.roundMistakeCount, 0)
 })
