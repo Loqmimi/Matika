@@ -1,6 +1,7 @@
 import './styles/base.css'
 import './styles/app.css'
 import {
+  advanceToBonusLevel,
   advanceToRoundTwo,
   createSession,
   answerQuestion,
@@ -142,9 +143,11 @@ function renderBattle() {
   stopTimers()
   const isEnd = session.status !== 'playing'
   const isRoundWon = session.status === 'round-won'
+  const isBonusLevel = session.round === 3
+  const isEpicVictory = session.status === 'bonus-victory'
   const savedBestScore = Number(localStorage.getItem('matika-best-score') ?? 0)
   const bestScore = Number.isFinite(savedBestScore) ? savedBestScore : 0
-  const isNewRecord = session.status === 'victory' && session.score > bestScore
+  const isNewRecord = (session.status === 'victory' || isEpicVictory) && session.score > bestScore
   const isPerfect = (isRoundWon || session.status === 'victory') && session.roundMistakeCount === 0
   app!.innerHTML = `
     <main class="game-screen">
@@ -153,22 +156,22 @@ function renderBattle() {
         <div class="brand"><span class="brand-name">Matika</span></div>
         <div class="score-pill" aria-label="Score">${session.score}<span> pts</span></div>
       </header>
-      <section class="battle-card" aria-label="Arène de combat">
-        <canvas id="battle-scene" width="560" height="240" role="img" aria-label="Tessnym affronte un golem de pierre"></canvas>
-        <div class="combatants">
+      <section class="battle-card ${isBonusLevel ? 'battle-card--bonus' : ''}" aria-label="Arène de combat">
+        <canvas id="battle-scene" width="560" height="240" role="img" aria-label="${isBonusLevel ? 'Tessnym affronte le golem du néant' : 'Tessnym affronte un golem de pierre'}"></canvas>
+        <div class="combatants ${isBonusLevel ? 'combatants--bonus' : ''}">
           <div class="health-panel hero-health">
             <div class="health-label"><span>TESSNYM</span><span id="hero-hp-label"></span></div>
             <div class="health-track" role="meter" aria-label="Vie de Tessnym" aria-valuemin="0" aria-valuemax="${session.maxHeroHp}"><span id="hero-hp"></span></div>
           </div>
-          <div class="health-panel monster-health">
-            <div class="health-label"><span>GOLEM</span><span id="monster-hp-label"></span></div>
-            <div class="health-track" role="meter" aria-label="Vie du golem" aria-valuemin="0" aria-valuemax="${session.maxMonsterHp}"><span id="monster-hp"></span></div>
+          <div class="health-panel monster-health ${isBonusLevel ? 'boss-health' : ''}">
+            <div class="health-label"><span>${isBonusLevel ? 'GOLEM DU NÉANT' : 'GOLEM'}</span><span id="monster-hp-label"></span></div>
+            <div class="health-track" role="meter" aria-label="Vie du ${isBonusLevel ? 'Golem du Néant' : 'golem'}" aria-valuemin="0" aria-valuemax="${session.maxMonsterHp}"><span id="monster-hp"></span></div>
           </div>
         </div>
       </section>
       <section class="quiz-card" aria-labelledby="question">
         <div class="quiz-topline">
-          <span class="round-label" id="round-label">ROUND ${session.round}</span>
+          <span class="round-label" id="round-label">${isBonusLevel ? 'NIVEAU BONUS' : `ROUND ${session.round}`}</span>
           <span class="combo-label" id="combo-label"></span>
         </div>
         <div class="timer-track ${session.timed ? '' : 'timer-hidden'}" aria-label="Temps restant"><span id="timer-bar"></span></div>
@@ -178,14 +181,22 @@ function renderBattle() {
       </section>
       <button class="sound-button" id="sound-toggle" type="button" aria-pressed="${soundEnabled}">${soundEnabled ? 'Son activé' : 'Activer le son'}</button>
       ${isEnd ? `<div class="result-overlay" role="dialog" aria-modal="true" aria-labelledby="result-title">
-        ${isNewRecord || isPerfect ? renderConfetti() : ''}
+        ${isNewRecord || isPerfect || isEpicVictory ? renderConfetti(isEpicVictory ? 140 : 40) : ''}
+        ${isEpicVictory ? renderBossFireworks() : ''}
         ${isPerfect ? '<span class="perfect-splash" aria-hidden="true">PERFECT !!</span>' : ''}
-        <section class="result-card">
-          <p class="eyebrow">${isRoundWon ? 'Premier duel remporté !' : isPerfect ? 'Série parfaite !' : isNewRecord ? 'Nouveau record !' : session.status === 'victory' ? 'Quel talent !' : 'Courage, aventurier·ère !'}</p>
-          <h2 id="result-title" class="${isPerfect ? 'perfect-title' : ''}">${isPerfect ? 'PERFECT !!' : isRoundWon ? 'ROUND 1 GAGNÉ !' : session.status === 'victory' ? 'Victoire de Tessnym !' : 'Fin du combat'}</h2>
+        ${isEpicVictory ? '<span class="boss-victory-splash" aria-hidden="true">BOSS VAINCU !!</span>' : ''}
+        <section class="result-card ${isEpicVictory ? 'result-card--boss-victory' : ''}">
+          <p class="eyebrow">${isRoundWon ? 'Premier duel remporté !' : isPerfect ? 'Série parfaite !' : isNewRecord ? 'Nouveau record !' : isEpicVictory ? 'LE GOLEM DU NÉANT EST VAINCU !' : session.status === 'victory' ? 'Quel talent !' : 'Courage, aventurier·ère !'}</p>
+          <h2 id="result-title" class="${isPerfect ? 'perfect-title' : ''}">${isPerfect ? 'PERFECT !!' : isRoundWon ? 'ROUND 1 GAGNÉ !' : isEpicVictory ? 'Victoire légendaire !' : session.status === 'victory' ? 'Victoire de Tessnym !' : 'Fin du combat'}</h2>
           <p>${isRoundWon
             ? 'Le round 2 t’attend avec les multiplicateurs jusqu’à 12 !'
             : `Tu as obtenu ${session.score} points.`}</p>
+          ${session.status === 'victory' ? `<section class="bonus-card" aria-labelledby="bonus-card-title">
+            <span class="bonus-card__badge">NOUVEAU NIVEAU DÉBLOQUÉ</span>
+            <h3 id="bonus-card-title">CARTE BONUS</h3>
+            <p>Défie le Golem du Néant (600 PV) avec les multiplicateurs de 13 à 20 !</p>
+            <button class="bonus-card__button" id="start-bonus" type="button">Entrer dans le niveau spécial <span aria-hidden="true">›</span></button>
+          </section>` : ''}
           ${isRoundWon
             ? '<button class="primary-button" id="next-round" type="button">Lancer le round 2</button>'
             : `<div class="result-actions">
@@ -200,23 +211,23 @@ function renderBattle() {
   updateBattleUi()
   const initialAnimation: BattleAnimation = session.status === 'round-won'
     ? 'round-won'
-    : session.status === 'victory' || session.status === 'defeat'
+    : session.status === 'victory' || session.status === 'bonus-victory' || session.status === 'defeat'
       ? session.status
       : 'idle'
   const canvas = document.querySelector<HTMLCanvasElement>('#battle-scene')
-  if (canvas) startBattleScene(canvas, initialAnimation)
+  if (canvas) startBattleScene(canvas, initialAnimation, isBonusLevel)
   bindBattleControls()
   if (!isEnd && session.timed) startTimer()
 
-  if (session.status === 'victory' || session.status === 'defeat') {
+  if (session.status === 'victory' || session.status === 'bonus-victory' || session.status === 'defeat') {
     const best = Math.max(bestScore, session.score)
     localStorage.setItem('matika-best-score', String(best))
   }
 }
 
-function renderConfetti(): string {
-  const colors = ['#f2b84b', '#e27b58', '#168a83', '#8ccf73', '#9b7ede']
-  const pieces = Array.from({ length: 40 }, (_, index) => {
+function renderConfetti(count = 40): string {
+  const colors = ['#f2b84b', '#e27b58', '#168a83', '#8ccf73', '#9b7ede', '#ff4f79', '#53d7ed', '#fff176']
+  const pieces = Array.from({ length: count }, (_, index) => {
     const left = (index * 37) % 100
     const delay = ((index * 7) % 12) * 0.08
     const duration = 2.4 + (index % 4) * 0.25
@@ -225,7 +236,15 @@ function renderConfetti(): string {
     const color = colors[index % colors.length]!
     return `<span class="confetti-piece" style="--confetti-x:${left}%;--confetti-delay:${delay}s;--confetti-duration:${duration}s;--confetti-drift:${drift}px;--confetti-rotation:${rotation}deg;--confetti-color:${color}"></span>`
   }).join('')
-  return `<div class="confetti" aria-hidden="true">${pieces}</div>`
+  return `<div class="confetti ${count > 40 ? 'confetti--epic' : ''}" aria-hidden="true">${pieces}</div>`
+}
+
+function renderBossFireworks(): string {
+  return `<div class="boss-fireworks" aria-hidden="true">
+    <span class="boss-firework boss-firework--one"></span>
+    <span class="boss-firework boss-firework--two"></span>
+    <span class="boss-firework boss-firework--three"></span>
+  </div>`
 }
 
 function updateBattleUi() {
@@ -241,7 +260,7 @@ function updateBattleUi() {
   document.querySelector('#hero-hp-label')!.textContent = `${session.heroHp}/${session.maxHeroHp}`
   document.querySelector('#monster-hp-label')!.textContent = `${session.monsterHp}/${session.maxMonsterHp}`
   document.querySelector('#round-label')!.textContent =
-    `ROUND ${session.round} · QUESTION ${session.questionNumber}`
+    `${session.round === 3 ? 'NIVEAU BONUS' : `ROUND ${session.round}`} · QUESTION ${session.questionNumber}`
   document.querySelector('#combo-label')!.textContent = session.combo > 1 ? `🔥 ${session.combo} d’affilée` : 'À toi de jouer'
   document.querySelector('#question')!.textContent = `${session.question.left} × ${session.question.right} = ?`
 
@@ -332,7 +351,12 @@ function submitAnswer(value: number | null) {
 }
 
 function getBattleAnimation(game: Session, correct: boolean): BattleAnimation {
-  if (game.status === 'round-won' || game.status === 'victory' || game.status === 'defeat') {
+  if (
+    game.status === 'round-won'
+    || game.status === 'victory'
+    || game.status === 'bonus-victory'
+    || game.status === 'defeat'
+  ) {
     return game.status
   }
   return correct ? 'hero-attack' : 'monster-attack'
@@ -345,6 +369,15 @@ function bindBattleControls() {
   document.querySelector<HTMLButtonElement>('#next-round')?.addEventListener('click', () => {
     if (!session) return
     advanceToRoundTwo(session)
+    renderBattle()
+    void resumeAudio().then(() => {
+      if (!soundEnabled || session?.status !== 'playing') return
+      playMusic('battle')
+    })
+  })
+  document.querySelector<HTMLButtonElement>('#start-bonus')?.addEventListener('click', () => {
+    if (!session) return
+    advanceToBonusLevel(session)
     renderBattle()
     void resumeAudio().then(() => {
       if (!soundEnabled || session?.status !== 'playing') return
@@ -373,7 +406,11 @@ function bindSoundToggle() {
 
     if (session?.status === 'playing') playMusic('battle')
     else if (!session) playMusic('intro')
-    else if (session.status === 'round-won' || session.status === 'victory') playMusic('victory')
+    else if (
+      session.status === 'round-won'
+      || session.status === 'victory'
+      || session.status === 'bonus-victory'
+    ) playMusic('victory')
   })
 }
 

@@ -22,16 +22,18 @@ export interface Session {
   score: number
   mistakeCount: number
   roundMistakeCount: number
-  round: 1 | 2
+  round: 1 | 2 | 3
   questionNumber: number
   question: Question
-  status: 'playing' | 'round-won' | 'victory' | 'defeat'
+  status: 'playing' | 'round-won' | 'victory' | 'bonus-victory' | 'defeat'
   scheduledReviews: Question[]
   pendingAdvancedReviewFacts: ReviewFact[]
   nextAdvancedMultiplier: number | null
+  nextBonusMultiplier: number | null
 }
 
 const BASE_TABLES = Array.from({ length: 8 }, (_, index) => index + 2)
+const BONUS_MONSTER_HP = 600
 
 function makeQuestion(left: number, right: number, maxProduct = 108): Question {
   const answer = left * right
@@ -59,6 +61,12 @@ function makeRandomQuestion(maxMultiplier = 9, requiredMultiplier?: number): Que
   const left = BASE_TABLES[Math.floor(Math.random() * BASE_TABLES.length)]!
   const right = requiredMultiplier ?? Math.floor(Math.random() * (maxMultiplier - 1)) + 2
   return makeQuestion(left, right, 9 * maxMultiplier)
+}
+
+function makeBonusQuestion(requiredMultiplier?: number): Question {
+  const left = BASE_TABLES[Math.floor(Math.random() * BASE_TABLES.length)]!
+  const right = requiredMultiplier ?? Math.floor(Math.random() * 8) + 13
+  return makeQuestion(left, right, 180)
 }
 
 function scheduleReviewFacts(session: Session, facts: ReviewFact[]): void {
@@ -94,6 +102,7 @@ export function createSession(timed: boolean, reviewFacts: ReviewFact[] = []): S
     scheduledReviews: [],
     pendingAdvancedReviewFacts,
     nextAdvancedMultiplier: null,
+    nextBonusMultiplier: null,
   }
   scheduleReviewFacts(session, regularReviewFacts)
   session.question = session.scheduledReviews.shift() ?? makeRandomQuestion()
@@ -127,7 +136,11 @@ export function answerQuestion(
       session.scheduledReviews.push(session.question)
     }
     if (session.monsterHp === 0) {
-      session.status = session.round === 1 ? 'round-won' : 'victory'
+      session.status = session.round === 1
+        ? 'round-won'
+        : session.round === 2
+          ? 'victory'
+          : 'bonus-victory'
     }
   } else {
     session.mistakeCount += 1
@@ -155,6 +168,17 @@ export function nextQuestion(session: Session): void {
     return
   }
 
+  if (session.round === 3) {
+    if (session.nextBonusMultiplier !== null) {
+      session.question = makeBonusQuestion(session.nextBonusMultiplier)
+      session.nextBonusMultiplier =
+        session.nextBonusMultiplier === 20 ? null : session.nextBonusMultiplier + 1
+      return
+    }
+    session.question = makeBonusQuestion()
+    return
+  }
+
   const dueReviewIndex = session.scheduledReviews.findIndex(({ reviewDelay }) => reviewDelay <= 0)
   if (dueReviewIndex !== -1) {
     session.question = session.scheduledReviews.splice(dueReviewIndex, 1)[0]!
@@ -177,4 +201,19 @@ export function advanceToRoundTwo(session: Session): void {
   session.pendingAdvancedReviewFacts = []
   session.question = makeRandomQuestion(12, 10)
   session.nextAdvancedMultiplier = 11
+}
+
+export function advanceToBonusLevel(session: Session): void {
+  if (session.status !== 'victory') return
+  session.round = 3
+  session.status = 'playing'
+  session.heroHp = session.maxHeroHp
+  session.monsterHp = BONUS_MONSTER_HP
+  session.maxMonsterHp = BONUS_MONSTER_HP
+  session.combo = 0
+  session.roundMistakeCount = 0
+  session.questionNumber = 1
+  session.question = makeBonusQuestion(13)
+  session.nextAdvancedMultiplier = null
+  session.nextBonusMultiplier = 14
 }

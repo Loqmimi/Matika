@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { advanceToRoundTwo, answerQuestion, createSession, nextQuestion } from '../src/game/session.ts'
+import {
+  advanceToBonusLevel,
+  advanceToRoundTwo,
+  answerQuestion,
+  createSession,
+  nextQuestion,
+} from '../src/game/session.ts'
 
 function answerCorrectlyAndAdvance(session: ReturnType<typeof createSession>): void {
   answerQuestion(session, session.question.answer)
@@ -97,4 +103,38 @@ test('awards more timed points for faster correct answers', () => {
 
   assert.equal(slowSession.score, 4)
   assert.equal(fastSession.score, 6)
+})
+
+test('unlocks the bonus level after victory and covers multipliers 13 through 20', () => {
+  const session = createSession(false)
+  advanceToBonusLevel(session)
+  assert.equal(session.round, 1)
+
+  session.round = 2
+  session.status = 'victory'
+  advanceToBonusLevel(session)
+
+  assert.equal(session.round, 3)
+  assert.equal(session.maxMonsterHp, 600)
+  assert.equal(session.question.right, 13)
+
+  session.monsterHp = 10000
+  for (let multiplier = 14; multiplier <= 20; multiplier += 1) {
+    nextQuestion(session)
+    assert.equal(session.question.right, multiplier)
+  }
+  nextQuestion(session)
+  assert.ok(session.question.right >= 13 && session.question.right <= 20)
+})
+
+test('finishing the bonus boss has its own victory status', () => {
+  const session = createSession(false)
+  session.round = 2
+  session.status = 'victory'
+  advanceToBonusLevel(session)
+  session.monsterHp = 20
+
+  answerQuestion(session, session.question.answer)
+
+  assert.equal(session.status, 'bonus-victory')
 })

@@ -22,6 +22,7 @@ export type BattleAnimation =
   | 'monster-attack'
   | 'round-won'
   | 'victory'
+  | 'bonus-victory'
   | 'defeat'
 
 interface BattleScene {
@@ -29,6 +30,7 @@ interface BattleScene {
   animation: BattleAnimation
   animationStartedAt: number
   frameRequest: number
+  bonusLevel: boolean
 }
 
 interface SpriteFrameGeometry {
@@ -108,6 +110,7 @@ export function preloadBattleAssets(): Promise<void> {
 export function startBattleScene(
   canvas: HTMLCanvasElement,
   initialAnimation: BattleAnimation = 'idle',
+  bonusLevel = false,
 ): void {
   stopBattleScene()
   const scene: BattleScene = {
@@ -115,6 +118,7 @@ export function startBattleScene(
     animation: initialAnimation,
     animationStartedAt: performance.now(),
     frameRequest: 0,
+    bonusLevel,
   }
   activeScene = scene
 
@@ -139,7 +143,7 @@ function renderScene(scene: BattleScene, now: number): void {
   const context = scene.canvas.getContext('2d')
   if (!context) throw new Error('Impossible de créer le contexte graphique du combat.')
   drawBattleScene(context, scene.canvas.width, scene.canvas.height, scene, now)
-  scene.frameRequest = scene.animation === 'idle'
+  scene.frameRequest = scene.animation === 'idle' && !scene.bonusLevel
     ? 0
     : requestAnimationFrame((nextFrame) => renderScene(scene, nextFrame))
 }
@@ -171,6 +175,11 @@ function drawBattleScene(
   let golemSprite: SpriteKey = 'golemIdle'
   let heroFrame = 0
   let golemFrame = 0
+
+  if (scene.bonusLevel) {
+    const bossPresence = scene.animation === 'bonus-victory' ? Math.max(0, 1 - actionTime / 1000) : 1
+    drawBossAura(ctx, golemX, now, bossPresence)
+  }
 
   if (scene.animation === 'hero-attack') {
     heroX += lungeOffset(actionTime, 52, 340, 470, 850)
@@ -204,13 +213,20 @@ function drawBattleScene(
     if (actionTime >= 465) {
       drawEffect(ctx, 'dust', Math.floor((actionTime - 465) / 110) % 4, 175, 125, 88)
     }
-  } else if (scene.animation === 'round-won' || scene.animation === 'victory') {
+  } else if (
+    scene.animation === 'round-won'
+    || scene.animation === 'victory'
+    || scene.animation === 'bonus-victory'
+  ) {
     heroSprite = 'heroVictory'
     heroFrame = Math.floor(actionTime / 190) % spriteSheets.heroVictory.frames
     golemSprite = 'golemDefeat'
     golemFrame = Math.min(4, Math.floor(actionTime / 170))
     if (actionTime > 750) {
       drawEffect(ctx, 'sparkles', Math.floor(actionTime / 140) % 4, 275, 44, 80)
+    }
+    if (scene.animation === 'bonus-victory') {
+      drawEpicBurst(ctx, actionTime, width, height)
     }
   } else if (scene.animation === 'defeat') {
     heroSprite = 'heroKnockout'
@@ -220,7 +236,10 @@ function drawBattleScene(
   drawActorShadow(ctx, heroX, groundY + 2, 54)
   drawActorShadow(ctx, golemX, groundY + 2, 58)
   drawSprite(ctx, heroSprite, heroFrame, heroX)
-  drawSprite(ctx, golemSprite, golemFrame, golemX)
+  const golemPosition = drawSprite(ctx, golemSprite, golemFrame, golemX, scene.bonusLevel)
+  if (scene.bonusLevel && (scene.animation !== 'bonus-victory' || actionTime < 500)) {
+    drawBossEyes(ctx, golemPosition, now)
+  }
 }
 
 function lungeOffset(
@@ -263,7 +282,8 @@ function drawSprite(
   key: SpriteKey,
   frame: number,
   footAnchorX: number,
-): void {
+  boss = false,
+): { x: number; y: number } {
   const image = spriteImages.get(key)
   const geometry = spriteFrameGeometry.get(key)?.[frame]
   if (!image || !geometry) throw new Error(`Le sprite « ${key} » n’a pas été chargé correctement.`)
@@ -274,6 +294,7 @@ function drawSprite(
   const y = groundY - (geometry.bottom + 1) * spriteScale
   const { x: sourceX, width: sourceWidth } = getFrameCrop(key, image, frame)
   ctx.save()
+  if (boss) ctx.filter = 'brightness(0.16) saturate(1.6) sepia(0.9) hue-rotate(295deg)'
   if (mirrored) {
     ctx.translate(x + characterSize, y)
     ctx.scale(-1, 1)
@@ -291,6 +312,61 @@ function drawSprite(
       characterSize,
     )
   }
+  ctx.restore()
+  return { x, y }
+}
+
+function drawBossAura(
+  ctx: CanvasRenderingContext2D,
+  footAnchorX: number,
+  now: number,
+  presence: number,
+): void {
+  const pulse = (0.18 + (Math.sin(now / 170) + 1) * 0.08) * presence
+  const aura = ctx.createRadialGradient(footAnchorX - 18, groundY - 38, 6, footAnchorX - 18, groundY - 38, 110)
+  aura.addColorStop(0, `rgb(255 0 42 / ${pulse})`)
+  aura.addColorStop(1, 'rgb(255 0 42 / 0)')
+  ctx.save()
+  ctx.fillStyle = aura
+  ctx.fillRect(footAnchorX - 145, groundY - 165, 260, 175)
+  ctx.restore()
+}
+
+function drawBossEyes(
+  ctx: CanvasRenderingContext2D,
+  position: { x: number; y: number },
+  now: number,
+): void {
+  const flicker = 0.75 + (Math.sin(now / 75) + 1) * 0.12
+  ctx.save()
+  ctx.globalAlpha = flicker
+  ctx.shadowColor = '#ff123d'
+  ctx.shadowBlur = 18
+  ctx.fillStyle = '#ff2448'
+  for (const offset of [102, 128]) {
+    ctx.beginPath()
+    ctx.ellipse(position.x + offset, position.y + 82, 5, 3.5, 0, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  ctx.restore()
+}
+
+function drawEpicBurst(
+  ctx: CanvasRenderingContext2D,
+  elapsed: number,
+  width: number,
+  height: number,
+): void {
+  const progress = Math.min(1, elapsed / 1300)
+  if (progress >= 1) return
+  const radius = 18 + progress * Math.max(width, height) * 0.8
+  ctx.save()
+  ctx.globalAlpha = 1 - progress
+  ctx.strokeStyle = progress < 0.55 ? '#ffd54f' : '#ff496c'
+  ctx.lineWidth = 12 * (1 - progress) + 2
+  ctx.beginPath()
+  ctx.arc(width * 0.68, height * 0.45, radius, 0, Math.PI * 2)
+  ctx.stroke()
   ctx.restore()
 }
 
