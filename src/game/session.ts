@@ -103,6 +103,7 @@ export function createSession(timed: boolean, reviewFacts: ReviewFact[] = []): S
 export function answerQuestion(
   session: Session,
   givenAnswer: number | null,
+  speedBonusRatio = 0,
 ): { correct: boolean } {
   if (session.status !== 'playing') return { correct: false }
   const correct = givenAnswer === session.question.answer
@@ -116,7 +117,8 @@ export function answerQuestion(
     const difficultyPoints = Math.max(2, Math.ceil(session.question.answer / 10))
     const comboBonus = Math.min(session.combo - 1, 10) * 2
     const points = difficultyPoints + comboBonus
-    session.score += session.timed ? points * 2 : points
+    const speedBonus = Math.round(points * Math.min(1, Math.max(0, speedBonusRatio)))
+    session.score += session.timed ? points * 2 + speedBonus : points
     session.monsterHp = Math.max(0, session.monsterHp - 20)
     if (session.question.assisted && session.question.reviewStage < 2) {
       session.question.reviewStage += 1

@@ -83,3 +83,18 @@ test('resets the round mistake count while preserving the series total', () => {
   assert.equal(session.mistakeCount, 1)
   assert.equal(session.roundMistakeCount, 0)
 })
+
+test('awards more timed points for faster correct answers', () => {
+  const slowSession = createSession(true)
+  const fastSession = createSession(true)
+  for (const game of [slowSession, fastSession]) {
+    game.monsterHp = 1000
+    game.question.answer = 6
+  }
+
+  answerQuestion(slowSession, 6, 0)
+  answerQuestion(fastSession, 6, 1)
+
+  assert.equal(slowSession.score, 4)
+  assert.equal(fastSession.score, 6)
+})

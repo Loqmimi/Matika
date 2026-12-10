@@ -37,6 +37,7 @@ const MUSIC_TRACKS = {
 } as const
 let session: Session | undefined
 let timerId: number | undefined
+let questionStartedAt = 0
 let nextRoundId: number | undefined
 let homeMusicCountdownId: number | undefined
 let soundEnabled = true
@@ -69,7 +70,7 @@ function renderSetup() {
         <label class="timer-choice">
           <input id="timed-mode" type="checkbox" checked>
           <span class="toggle-indicator" aria-hidden="true"></span>
-          <span><strong>Défi chrono</strong><small>7 secondes par question · points doublés</small></span>
+          <span><strong>Défi chrono</strong><small>7 secondes par question · points doublés + bonus de rapidité</small></span>
         </label>
         <button class="primary-button" id="start-game" type="button">Commencer le combat <span aria-hidden="true">›</span></button>
         <button class="sound-button" id="sound-toggle" type="button" aria-pressed="${soundEnabled}">${soundEnabled ? 'Son activé' : 'Activer le son'}</button>
@@ -262,10 +263,10 @@ function updateBattleUi() {
 }
 
 function startTimer() {
-  const startedAt = performance.now()
+  questionStartedAt = performance.now()
   const bar = document.querySelector<HTMLSpanElement>('#timer-bar')
   timerId = window.setInterval(() => {
-    const remaining = Math.max(0, ROUND_SECONDS * 1000 - (performance.now() - startedAt))
+    const remaining = Math.max(0, ROUND_SECONDS * 1000 - (performance.now() - questionStartedAt))
     const fraction = remaining / (ROUND_SECONDS * 1000)
     if (bar) {
       bar.style.transform = `scaleX(${fraction})`
@@ -278,7 +279,11 @@ function startTimer() {
 function submitAnswer(value: number | null) {
   if (!session || session.status !== 'playing') return
   window.clearInterval(timerId)
-  const result = answerQuestion(session, value)
+  const elapsedSeconds = (performance.now() - questionStartedAt) / 1000
+  const remainingRatio = session.timed
+    ? Math.max(0, Math.min(1, (ROUND_SECONDS - elapsedSeconds) / ROUND_SECONDS))
+    : 0
+  const result = answerQuestion(session, value, remainingRatio)
   if (result.correct) {
     if (session.question.scheduledForReview) {
       resolveReviewFact(session.question, !session.question.assisted)
