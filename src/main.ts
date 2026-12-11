@@ -43,6 +43,7 @@ let nextRoundId: number | undefined
 let homeMusicCountdownId: number | undefined
 let soundEnabled = true
 let audioContext: AudioContext | undefined
+let audioContextErrorReported = false
 let currentMusic: HTMLAudioElement | undefined
 
 function stopTimers() {
@@ -559,26 +560,58 @@ function startHomeMusicCountdown() {
   tick()
 }
 
-function resumeAudio(): Promise<AudioContext> {
-  audioContext ??= new AudioContext()
-  if (audioContext.state === 'running') return Promise.resolve(audioContext)
-  return audioContext.resume().then(() => audioContext!)
+function getAudioContext(): AudioContext | undefined {
+  if (audioContext) return audioContext
+  const AudioContextConstructor = window.AudioContext
+    ?? (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+
+  if (!AudioContextConstructor) {
+    if (!audioContextErrorReported) {
+      console.error('Les effets sonores ne sont pas disponibles : ce navigateur ne prend pas en charge Web Audio.')
+      audioContextErrorReported = true
+    }
+    return undefined
+  }
+
+  try {
+    audioContext = new AudioContextConstructor()
+  } catch (error) {
+    if (!audioContextErrorReported) {
+      console.error('Impossible d’initialiser les effets sonores.', error)
+      audioContextErrorReported = true
+    }
+  }
+  return audioContext
+}
+
+function resumeAudio(): Promise<AudioContext | undefined> {
+  const context = getAudioContext()
+  if (!context || context.state === 'running') return Promise.resolve(context)
+  return context.resume().then(() => context).catch((error: unknown) => {
+    console.error('Impossible d’activer les effets sonores.', error)
+    return undefined
+  })
 }
 
 function playTone(correct: boolean) {
   if (!soundEnabled) return
-  audioContext ??= new AudioContext()
-  if (audioContext.state === 'suspended') void audioContext.resume()
-  const oscillator = audioContext.createOscillator()
-  const gain = audioContext.createGain()
-  const now = audioContext.currentTime
+  const context = getAudioContext()
+  if (!context) return
+  if (context.state === 'suspended') {
+    void context.resume().catch((error: unknown) => {
+      console.error('Impossible d’activer les effets sonores.', error)
+    })
+  }
+  const oscillator = context.createOscillator()
+  const gain = context.createGain()
+  const now = context.currentTime
   oscillator.type = 'triangle'
   oscillator.frequency.setValueAtTime(correct ? 523 : 165, now)
   oscillator.frequency.exponentialRampToValueAtTime(correct ? 659 : 131, now + 0.1)
   gain.gain.setValueAtTime(0.055, now)
   gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11)
   oscillator.connect(gain)
-  gain.connect(audioContext.destination)
+  gain.connect(context.destination)
   oscillator.start(now)
   oscillator.stop(now + 0.12)
 }

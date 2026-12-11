@@ -155,7 +155,7 @@ function drawBattleScene(
   scene: BattleScene,
   now: number,
 ): void {
-  const elapsed = now - scene.animationStartedAt
+  const elapsed = Math.max(0, now - scene.animationStartedAt)
   if (
     (scene.animation === 'hero-attack' || scene.animation === 'monster-attack')
     && elapsed >= 850
@@ -168,7 +168,7 @@ function drawBattleScene(
   ctx.imageSmoothingEnabled = false
   drawBackground(ctx, width, height)
 
-  const actionTime = now - scene.animationStartedAt
+  const actionTime = Math.max(0, now - scene.animationStartedAt)
   let heroX = heroStartX
   let golemX = golemStartX
   let heroSprite: SpriteKey = 'heroIdle'
@@ -285,8 +285,13 @@ function drawSprite(
   boss = false,
 ): { x: number; y: number } {
   const image = spriteImages.get(key)
-  const geometry = spriteFrameGeometry.get(key)?.[frame]
-  if (!image || !geometry) throw new Error(`Le sprite « ${key} » n’a pas été chargé correctement.`)
+  const frames = spriteFrameGeometry.get(key)
+  const geometry = frames?.[frame]
+  if (!image || !geometry) {
+    throw new Error(
+      `Le sprite « ${key} » n’a pas été chargé correctement (frame ${frame}, image ${Boolean(image)}, géométrie ${frames?.length ?? 0}).`,
+    )
+  }
   const mirrored = key.startsWith('golem')
   const x = Math.round(mirrored
     ? footAnchorX + geometry.footAnchorX * spriteScale - characterSize
