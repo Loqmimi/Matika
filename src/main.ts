@@ -177,8 +177,8 @@ function renderBattle() {
         </div>
         <div class="timer-track ${session.timed ? '' : 'timer-hidden'}" aria-label="Temps restant"><span id="timer-bar"></span></div>
         <p class="question" id="question"></p>
+        <p class="feedback" id="feedback" aria-live="polite" hidden></p>
         <div class="answer-grid" id="answer-grid" role="group" aria-label="Choisis la bonne réponse"></div>
-        <p class="feedback" id="feedback" aria-live="polite"></p>
       </section>
       <button class="sound-button" id="sound-toggle" type="button" aria-pressed="${soundEnabled}">${soundEnabled ? 'Son activé' : 'Activer le son'}</button>
       ${isEnd ? `<div class="result-overlay" role="dialog" aria-modal="true" aria-labelledby="result-title">
@@ -268,18 +268,21 @@ function updateBattleUi() {
   const grid = document.querySelector<HTMLDivElement>('#answer-grid')!
   grid.innerHTML = session.question.choices.map((choice) => `
     <button class="answer-button" type="button" data-answer="${choice}" aria-label="Réponse ${choice}">
-      ${choice}
+      <span class="answer-value">${choice}</span>
+      <span class="answer-badge" aria-hidden="true"></span>
     </button>
   `).join('')
   grid.querySelectorAll<HTMLButtonElement>('.answer-button').forEach((button) => {
     button.classList.remove('is-correct', 'is-wrong')
-    button.style.backgroundColor = '#fff'
     button.addEventListener('click', (event) => {
       if (event.detail > 0) button.blur()
       submitAnswer(Number(button.dataset.answer))
     })
   })
-  document.querySelector('#feedback')!.textContent = ''
+  const feedback = document.querySelector<HTMLParagraphElement>('#feedback')!
+  feedback.textContent = ''
+  feedback.hidden = true
+  feedback.classList.remove('is-good', 'is-bad')
 }
 
 function startTimer() {
@@ -318,22 +321,25 @@ function submitAnswer(value: number | null) {
     button.disabled = true
     if (Number(button.dataset.answer) === session!.question.answer) {
       button.classList.add('is-correct')
-      button.style.backgroundColor = '#d8f0df'
+      button.setAttribute('aria-label', `Réponse ${button.dataset.answer}, bonne réponse`)
+      button.querySelector('.answer-badge')!.textContent = '✓'
     }
     if (value !== null && Number(button.dataset.answer) === value && !result.correct) {
       button.classList.add('is-wrong')
-      button.style.backgroundColor = '#f8d9d3'
+      button.setAttribute('aria-label', `Réponse ${button.dataset.answer}, incorrecte`)
+      button.querySelector('.answer-badge')!.textContent = '✕'
     }
   })
   const feedback = document.querySelector<HTMLParagraphElement>('#feedback')
   if (feedback) {
     feedback.textContent = result.correct
-      ? 'Bien joué ! Tessnym frappe le golem !'
+      ? `Bonne réponse : ${session.question.answer} !`
       : value === null
-        ? `Temps écoulé ! La bonne réponse était ${session.question.answer}.`
-        : `Presque ! La bonne réponse était ${session.question.answer}.`
+        ? `Temps écoulé · la bonne réponse était ${session.question.answer}.`
+        : `La bonne réponse était ${session.question.answer}.`
     feedback.classList.toggle('is-good', result.correct)
     feedback.classList.toggle('is-bad', !result.correct)
+    feedback.hidden = false
   }
   playBattleAnimation(getBattleAnimation(session, result.correct))
   if (session.status === 'playing') playTone(result.correct)
