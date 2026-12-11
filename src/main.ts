@@ -354,7 +354,7 @@ function submitAnswer(value: number | null) {
     if (!session) return
     nextQuestion(session)
     renderBattle()
-  }, 1150)
+  }, session.timed ? 1150 : 2000)
 }
 
 function getBattleAnimation(game: Session, correct: boolean): BattleAnimation {
