@@ -143,7 +143,7 @@ function renderScene(scene: BattleScene, now: number): void {
   const context = scene.canvas.getContext('2d')
   if (!context) throw new Error('Impossible de créer le contexte graphique du combat.')
   drawBattleScene(context, scene.canvas.width, scene.canvas.height, scene, now)
-  scene.frameRequest = scene.animation === 'idle' && !scene.bonusLevel
+  scene.frameRequest = scene.animation === 'idle'
     ? 0
     : requestAnimationFrame((nextFrame) => renderScene(scene, nextFrame))
 }

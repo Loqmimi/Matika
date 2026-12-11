@@ -251,6 +251,17 @@ p {
 .battle-card--bonus {
   border-color: #9e1735;
   box-shadow: 4px 4px 0 #9e1735, 0 0 22px rgb(255 35 73 / 35%);
+  animation: bonus-arena-pulse 1.8s ease-in-out infinite alternate;
+}
+
+@keyframes bonus-arena-pulse {
+  from {
+    box-shadow: 4px 4px 0 #9e1735, 0 0 12px rgb(255 35 73 / 28%);
+  }
+
+  to {
+    box-shadow: 4px 4px 0 #ed244d, 0 0 28px rgb(255 35 73 / 58%);
+  }
 }
 
 .combatants {
@@ -775,6 +786,7 @@ p {
 
   .boss-firework,
   .bonus-card,
+  .battle-card--bonus,
   .result-card--boss-victory {
     animation: none;
   }
